@@ -47,8 +47,14 @@ describe('Invoker.taskStatus', () => {
                     setTimeout(resolve, item, item);
                 }),
             ),
+            get status() {
+                // @ts-expect-error val isn't a member of TTask
+                return this.val;
+            },
             set status(val: TTaskStatus) {
                 log.push(`${item} - ${val}`);
+                // @ts-expect-error val isn't a member of TTask
+                this.val = val;
             },
         }));
 
