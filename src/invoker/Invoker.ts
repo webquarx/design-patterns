@@ -1,5 +1,5 @@
 import {
-    ITask, ICreateCommandFunc, TTask, TTaskLimits,
+    ITask, ICreateCommandFunc, TTask, TTaskLimits, IInvokerStrategy,
 } from './TInvoker';
 import InvokerTaskFactory from './factory/InvokerTaskFactory';
 import Parallel from './Parallel';
@@ -11,10 +11,10 @@ export default class Invoker {
         retries: 1,
     };
 
+    protected runStrategy?: IInvokerStrategy;
+
     constructor(commands: TTask | TTask[]);
-
     constructor(items: any[], createCommand: ICreateCommandFunc);
-
     constructor(items: TTask | TTask[] | any[], createCommand?: ICreateCommandFunc) {
         this.taskList = new InvokerTaskFactory().create(items, createCommand);
     }
@@ -29,8 +29,13 @@ export default class Invoker {
         return this;
     }
 
+    strategy(strategy: IInvokerStrategy): Invoker {
+        this.runStrategy = strategy;
+        return this;
+    }
+
     parallel(...args: any[]): Promise<any[]> {
-        const parallels = new Parallel(this.taskList, this.limits);
+        const parallels = new Parallel(this.taskList, this.limits, this.runStrategy);
         return parallels.execute(...args);
     }
 }

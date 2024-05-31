@@ -1,9 +1,12 @@
-import { ITask, TTaskLimits } from './TInvoker';
+import {
+    IInvokerStrategy, ITask, TTaskLimits, TTaskStatus,
+} from './TInvoker';
 import ResultCollector from './tasks/ResultCollector';
 import ParallelIterator from './tasks/ParallelIterator';
 import PromiseResolvers from './PromiseResolvers';
 import TaskStatus from './tasks/TaskStatus';
 import ExecutorFactory from './executor/ExecutorFactory';
+import InvokerStrategies from './strategy/InvokerStrategies';
 
 export default class Parallel {
     private readonly promise = new PromiseResolvers<any[]>();
@@ -17,6 +20,7 @@ export default class Parallel {
     constructor(
         tasks: ReadonlyArray<ITask>,
         private readonly limits?: TTaskLimits,
+        private readonly strategy: IInvokerStrategy = InvokerStrategies.all,
     ) {
         this.results = new ResultCollector(tasks);
         this.iterator = new ParallelIterator(tasks, this.limits?.concurrent);
@@ -30,16 +34,17 @@ export default class Parallel {
         );
     }
 
-    private runNextTask(): void {
+    private runNextTask(task?: ITask): void {
+        const runNext = task ? this.strategy(task) : true;
         while (
-            !this.results.hasError()
+            runNext
             && this.iterator.next()
         ) {
             this.executeTask();
         }
 
-        if (this.results.hasError()) {
-            const canceledTasks = this.results.cancelTasksAfterError();
+        if (!runNext && task) {
+            const canceledTasks = this.results.cancelNextTasks(task);
             TaskStatus.cancelTasks(canceledTasks);
 
             this.promise.reject(this.results.error);
@@ -60,11 +65,10 @@ export default class Parallel {
 
         this.iterator.complete();
 
-        if (!this.results.hasError()) {
+        if (task.status !== TTaskStatus.rejected) {
             this.results.set(task, res);
             TaskStatus.setFromResult(task, res);
-
-            this.runNextTask();
         }
+        this.runNextTask(task);
     }
 }

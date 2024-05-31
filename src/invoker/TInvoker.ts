@@ -38,3 +38,7 @@ export type TTaskLimits = {
     retries?: TRetries,
     timeout?: number,
 };
+
+export interface IInvokerStrategy {
+    (settledTask: ITask, ...args: any[]): boolean | Promise<boolean>,
+}
