@@ -47,12 +47,20 @@ export default class Parallel {
             const canceledTasks = this.results.cancelNextTasks(task);
             TaskStatus.cancelTasks(canceledTasks);
 
-            this.promise.reject(this.results.error);
+            if (task.result?.error) {
+                this.promise.reject(this.results.error);
+            } else {
+                this.promise.resolve(this.results.successful);
+            }
             return;
         }
 
         if (this.iterator.done) {
-            this.promise.resolve(this.results.successful);
+            if (this.results.error) {
+                this.promise.reject(this.results.aggregateError);
+            } else {
+                this.promise.resolve(this.results.successful);
+            }
         }
     }
 

@@ -21,11 +21,22 @@ export default class ResultCollector {
     }
 
     get successful(): any[] {
-        return this.tasks.map((item) => item.result?.value);
+        return this.tasks
+            .map((item) => item.result?.value)
+            .filter((result) => typeof result !== 'undefined');
     }
 
     get error(): unknown {
         return this.firstFailedTask?.result?.error;
+    }
+
+    get aggregateError(): unknown {
+        const errors = this.tasks
+            .map((item) => item.result?.error)
+            .filter((result) => typeof result !== 'undefined');
+        return errors.length
+            ? new AggregateError(errors, 'No Task in Invoker was resolved')
+            : this.firstFailedTask?.result?.error;
     }
 
     cancelNextTasks(currentTask: ITask): ITask[] {
