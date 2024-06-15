@@ -1,5 +1,5 @@
 import {
-    IInvokerStrategy, ITask, TTaskLimits, TTaskStatus,
+    IInvokerStrategy, ITask, TInvokerStrategyReturn, TTaskLimits, TTaskStatus,
 } from './TInvoker';
 import ResultCollector from './tasks/ResultCollector';
 import ParallelIterator from './tasks/ParallelIterator';
@@ -35,7 +35,9 @@ export default class Parallel {
     }
 
     private runNextTask(task?: ITask): void {
-        const runNext = task ? this.strategy(task).continue : true;
+        const strategyRes = task ? this.strategy(task) : undefined;
+        const runNext = strategyRes ? strategyRes.continue : true;
+
         while (
             runNext
             && this.iterator.next()
@@ -47,19 +49,23 @@ export default class Parallel {
             const canceledTasks = this.results.cancelNextTasks(task);
             TaskStatus.cancelTasks(canceledTasks);
 
-            if (task.result?.error) {
-                this.promise.reject(this.results.error);
+            if (strategyRes?.return === TInvokerStrategyReturn.error
+                || strategyRes?.return === TInvokerStrategyReturn.aggregateError
+            ) {
+                this.promise.reject(this.results.collect(strategyRes?.return));
             } else {
-                this.promise.resolve(this.results.successful);
+                this.promise.resolve(this.results.collect(strategyRes?.return) as any[]);
             }
             return;
         }
 
         if (this.iterator.done) {
-            if (this.results.error) {
-                this.promise.reject(this.results.aggregateError);
+            if (strategyRes?.return === TInvokerStrategyReturn.error
+                || strategyRes?.return === TInvokerStrategyReturn.aggregateError
+            ) {
+                this.promise.reject(this.results.collect(strategyRes?.return));
             } else {
-                this.promise.resolve(this.results.successful);
+                this.promise.resolve(this.results.collect(strategyRes?.return) as any[]);
             }
         }
     }

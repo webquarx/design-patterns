@@ -1,4 +1,4 @@
-import { ITask, ITaskResult } from '../TInvoker';
+import { ITask, ITaskResult, TInvokerStrategyReturn } from '../TInvoker';
 import OperationCanceledError from '../error/OperationCanceledError';
 
 export default class ResultCollector {
@@ -49,5 +49,19 @@ export default class ResultCollector {
             }),
         }));
         return res;
+    }
+
+    collect(strategy?: TInvokerStrategyReturn): any[] | unknown {
+        if (!strategy) {
+            return this.successful;
+        }
+        if (strategy === TInvokerStrategyReturn.success
+            || strategy === TInvokerStrategyReturn.aggregateSuccess) {
+            return this.successful;
+        }
+        if (strategy === TInvokerStrategyReturn.error) {
+            return this.error;
+        }
+        return this.aggregateError;
     }
 }
