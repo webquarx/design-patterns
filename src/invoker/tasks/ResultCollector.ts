@@ -20,6 +20,11 @@ export default class ResultCollector {
         }
     }
 
+    get all(): any[] {
+        return this.tasks
+            .map((item) => item.result);
+    }
+
     get successful(): any[] {
         return this.tasks
             .map((item) => item.result?.value)
@@ -61,6 +66,9 @@ export default class ResultCollector {
         }
         if (strategy === TInvokerStrategyReturn.error) {
             return this.error;
+        }
+        if (strategy === TInvokerStrategyReturn.all) {
+            return this.all;
         }
         return this.aggregateError;
     }
