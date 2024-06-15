@@ -21,7 +21,7 @@ describe('Invoker.execute', () => {
 
         invoker.strategy(InvokerStrategies.any);
         const res = await invoker.parallel();
-        expect(res).toEqual([10]);
+        expect(res).toEqual(10);
 
         await new Promise((resolve) => {
             setTimeout(resolve, 50);
@@ -49,7 +49,7 @@ describe('Invoker.execute', () => {
 
         invoker.strategy(InvokerStrategies.any);
         const res = await invoker.limit({ concurrent: 2 }).parallel();
-        expect(res).toEqual([30]);
+        expect(res).toEqual(30);
 
         await new Promise((resolve) => {
             setTimeout(resolve, 100);

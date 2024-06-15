@@ -25,7 +25,12 @@ export default class ResultCollector {
             .map((item) => item.result);
     }
 
-    get successful(): any[] {
+    get successful(): any {
+        return this.tasks
+            .find((item) => item.result?.value)?.result?.value;
+    }
+
+    get aggregateSuccessful(): any[] {
         return this.tasks
             .map((item) => item.result?.value)
             .filter((result) => typeof result !== 'undefined');
@@ -39,9 +44,7 @@ export default class ResultCollector {
         const errors = this.tasks
             .map((item) => item.result?.error)
             .filter((result) => typeof result !== 'undefined');
-        return errors.length
-            ? new AggregateError(errors, 'No Task in Invoker was resolved')
-            : this.firstFailedTask?.result?.error;
+        return new AggregateError(errors, 'No Task in Invoker was resolved');
     }
 
     cancelNextTasks(currentTask: ITask): ITask[] {
@@ -58,11 +61,13 @@ export default class ResultCollector {
 
     collect(strategy?: TInvokerStrategyReturn): any[] | unknown {
         if (!strategy) {
+            return this.aggregateSuccessful;
+        }
+        if (strategy === TInvokerStrategyReturn.success) {
             return this.successful;
         }
-        if (strategy === TInvokerStrategyReturn.success
-            || strategy === TInvokerStrategyReturn.aggregateSuccess) {
-            return this.successful;
+        if (strategy === TInvokerStrategyReturn.aggregateSuccess) {
+            return this.aggregateSuccessful;
         }
         if (strategy === TInvokerStrategyReturn.error) {
             return this.error;
