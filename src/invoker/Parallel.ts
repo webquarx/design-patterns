@@ -35,7 +35,7 @@ export default class Parallel {
     }
 
     private runNextTask(task?: ITask): void {
-        const runNext = task ? this.strategy(task) : true;
+        const runNext = task ? this.strategy(task).continue : true;
         while (
             runNext
             && this.iterator.next()
