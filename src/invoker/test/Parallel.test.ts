@@ -166,7 +166,7 @@ describe('Parallel', () => {
         ]);
 
         // @ts-expect-error parallels.results.tasks is private
-        expect(parallels.results.tasks[2].result.error).toMatchObject({
+        expect(parallels.processor.tasks[2].result.error).toMatchObject({
             message: 'Operation Canceled',
             details: {
                 code: 'ECANCEL',

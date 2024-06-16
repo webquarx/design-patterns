@@ -18,10 +18,4 @@ export default class TaskStatus {
     static isFinalStatus(status?: TTaskStatus): boolean {
         return status === TTaskStatus.fulfilled || status === TTaskStatus.rejected;
     }
-
-    static cancelTasks(tasks: ITask[]): void {
-        tasks
-            .filter((task) => !TaskStatus.isFinalStatus(task.status))
-            .forEach((task) => TaskStatus.setFromResult(task, task.result));
-    }
 }

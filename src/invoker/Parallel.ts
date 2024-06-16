@@ -1,10 +1,9 @@
 import {
-    IInvokerStrategy, ITask, TInvokerStrategyReturn, TTaskLimits, TTaskStatus,
+    IInvokerStrategy, ITask, TInvokerStrategyReturn, TTaskLimits,
 } from './TInvoker';
-import ResultCollector from './tasks/ResultCollector';
+import TaskProcessor from './tasks/TaskProcessor';
 import ParallelIterator from './tasks/ParallelIterator';
 import PromiseResolvers from './PromiseResolvers';
-import TaskStatus from './tasks/TaskStatus';
 import ExecutorFactory from './executor/ExecutorFactory';
 import InvokerStrategies from './strategy/InvokerStrategies';
 
@@ -13,7 +12,7 @@ export default class Parallel {
 
     private readonly iterator: ParallelIterator;
 
-    private readonly results: ResultCollector;
+    private readonly processor: TaskProcessor;
 
     private args: any[] = [];
 
@@ -22,7 +21,7 @@ export default class Parallel {
         private readonly limits?: TTaskLimits,
         private readonly strategy: IInvokerStrategy = InvokerStrategies.all,
     ) {
-        this.results = new ResultCollector(tasks);
+        this.processor = new TaskProcessor(tasks);
         this.iterator = new ParallelIterator(tasks, this.limits?.concurrent);
     }
 
@@ -35,19 +34,15 @@ export default class Parallel {
     }
 
     private runNextTask(task?: ITask): void {
-        const strategyRes = task ? this.strategy(task) : undefined;
-        const runNext = strategyRes ? strategyRes.continue : true;
+        const strategyRes = task && this.strategy(task);
+        const runNext = strategyRes?.continue ?? true;
 
-        while (
-            runNext
-            && this.iterator.next()
-        ) {
+        while (runNext && this.iterator.next()) {
             this.executeTask();
         }
 
         if (!runNext) {
-            const canceledTasks = this.results.cancelTasks();
-            TaskStatus.cancelTasks(canceledTasks);
+            this.processor.cancelTasks();
         }
 
         if (!runNext || this.iterator.done) {
@@ -57,22 +52,19 @@ export default class Parallel {
 
     private async executeTask(): Promise<void> {
         const task = this.iterator.current;
-        TaskStatus.setPending(task);
+        this.processor.setPending(task);
 
         const executor = new ExecutorFactory(task, this.limits).create();
         const res = await executor.execute(...this.args);
 
         this.iterator.complete();
+        this.processor.settleTask(task, res);
 
-        if (task.status !== TTaskStatus.rejected) {
-            this.results.set(task, res);
-            TaskStatus.setFromResult(task, res);
-        }
         this.runNextTask(task);
     }
 
     private settle(returnRes?: TInvokerStrategyReturn) {
-        const result = this.results.collect(returnRes);
+        const result = this.processor.collectResult(returnRes);
 
         if (returnRes === TInvokerStrategyReturn.error
             || returnRes === TInvokerStrategyReturn.aggregateError
