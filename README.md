@@ -699,23 +699,57 @@ invoker.tasks.forEach((item) => console.log(item.status))
 ```
 The property is accessible at any time, even when tasks are running.
 
+### Execution Strategies
+Execution strategies allow for controlling the execution process by determining whether to stop or continue running the next task, and by setting how to handle the execution results.
+A strategy can be specified with the invoker ```strategy``` method. It returns the same invoker object.
+```typescript
+await new Invoker([/* commands */])
+    .strategy(InvokerStrategies.all)
+    .parallel();
+```
+
+#### All Strategy
+This is the default strategy. It is similar to the ```Promise.all``` method.
+Once all commands have finished, their results will be returned as an array.
+
+If any command encounters an error, the promise will be promptly rejected with the first error and the Invoker will stop the execution.
+Any tasks with ```Idle``` or ```Pending``` status will be rejected with an 'Operation canceled' error.
+
+```typescript
+ const invoker = new Invoker([
+    useCommand(
+        async () => await new Promise((resolve) => {
+            setTimeout(resolve, 10, 10);
+        }),
+    ),
+    useCommand(
+        async () => await new Promise((resolve) => {
+            setTimeout(resolve, 20, 20);
+        }),
+    ),
+]);
+
+invoker.strategy(InvokerStrategies.all);
+const res = await invoker.parallel();
+console.log(res);
+// Expected output: Array [10, 20]
+```
+
 ### Parallel
 Run multiple commands simultaneously, without waiting for each one to finish before starting the next.
 
-Once all commands have finished, their results will be returned as an array.
-
-If any command encounters an error, the promise will be promptly rejected with the first error.
-Any tasks with Idle or Pending status will be rejected with an 'Operation canceled' error.
-
 You can limit the number of concurrently running commands using the ```limit``` method.
 Without setting a command execution limit, the method will run all commands simultaneously.
-In this case, its execution is equivalent to the `Promise.all` method.
+
+Using the ```strategy``` method, you can specify how to proceed with the next task during execution, such as stopping on errors.
+You can also control how to return the result, for example, as an array of fulfilled tasks or as an AggregateError if errors occur.
+
+Without a concurrency limit and using the default ```all``` strategy, its execution is equivalent to the ```Promise.all``` method.
 
 The method also supports any number of arguments, which will be passed to the ```canExecute``` and ```execute``` methods of commands. 
 
 ```typescript
-const commands = [/* commands */];
-await new Invoker(commands).limit({ concurrent: 2 }).parallel();
+await new Invoker([/* commands */]).limit({ concurrent: 2 }).parallel();
 ```
 
 ### Errors
