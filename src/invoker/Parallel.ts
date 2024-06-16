@@ -45,8 +45,8 @@ export default class Parallel {
             this.executeTask();
         }
 
-        if (!runNext && task) {
-            const canceledTasks = this.results.cancelNextTasks(task);
+        if (!runNext) {
+            const canceledTasks = this.results.cancelTasks();
             TaskStatus.cancelTasks(canceledTasks);
         }
 

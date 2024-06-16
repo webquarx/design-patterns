@@ -89,7 +89,7 @@ describe('Invoker race strategy', () => {
             setTimeout(resolve, 50);
         });
 
-        expect(invoker.tasks[0].status).toEqual(TTaskStatus.fulfilled);
+        expect(invoker.tasks[0].status).toEqual(TTaskStatus.rejected);
         expect(invoker.tasks[1].status).toEqual(TTaskStatus.rejected);
         expect(invoker.tasks[2].status).toEqual(TTaskStatus.rejected);
     });

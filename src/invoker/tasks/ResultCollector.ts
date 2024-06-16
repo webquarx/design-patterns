@@ -1,4 +1,6 @@
-import { ITask, ITaskResult, TInvokerStrategyReturn } from '../TInvoker';
+import {
+    ITask, ITaskResult, TInvokerStrategyReturn, TTaskStatus,
+} from '../TInvoker';
 import OperationCanceledError from '../error/OperationCanceledError';
 import collectAll from './result/collectAll';
 import findSuccessful from './result/findSuccessful';
@@ -16,9 +18,9 @@ export default class ResultCollector {
         item.result = result;
     }
 
-    cancelNextTasks(currentTask: ITask): ITask[] {
-        const index = this.tasks.indexOf(currentTask);
-        const res = this.tasks.slice(index + 1);
+    cancelTasks(): ITask[] {
+        const res = this.tasks.filter((task) => task.status !== TTaskStatus.fulfilled
+            && task.status !== TTaskStatus.rejected);
         res.forEach((task) => this.set(task, {
             error: new OperationCanceledError({
                 description: `The task with the key '${task.key}' was canceled`,
