@@ -48,25 +48,10 @@ export default class Parallel {
         if (!runNext && task) {
             const canceledTasks = this.results.cancelNextTasks(task);
             TaskStatus.cancelTasks(canceledTasks);
-
-            if (strategyRes?.return === TInvokerStrategyReturn.error
-                || strategyRes?.return === TInvokerStrategyReturn.aggregateError
-            ) {
-                this.promise.reject(this.results.collect(strategyRes?.return));
-            } else {
-                this.promise.resolve(this.results.collect(strategyRes?.return) as any[]);
-            }
-            return;
         }
 
-        if (this.iterator.done) {
-            if (strategyRes?.return === TInvokerStrategyReturn.error
-                || strategyRes?.return === TInvokerStrategyReturn.aggregateError
-            ) {
-                this.promise.reject(this.results.collect(strategyRes?.return));
-            } else {
-                this.promise.resolve(this.results.collect(strategyRes?.return) as any[]);
-            }
+        if (!runNext || this.iterator.done) {
+            this.settle(strategyRes?.return);
         }
     }
 
@@ -84,5 +69,17 @@ export default class Parallel {
             TaskStatus.setFromResult(task, res);
         }
         this.runNextTask(task);
+    }
+
+    private settle(returnRes?: TInvokerStrategyReturn) {
+        const result = this.results.collect(returnRes);
+
+        if (returnRes === TInvokerStrategyReturn.error
+            || returnRes === TInvokerStrategyReturn.aggregateError
+        ) {
+            this.promise.reject(result);
+        } else {
+            this.promise.resolve(result as any[]);
+        }
     }
 }

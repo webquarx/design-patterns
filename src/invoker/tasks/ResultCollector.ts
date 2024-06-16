@@ -1,50 +1,19 @@
 import { ITask, ITaskResult, TInvokerStrategyReturn } from '../TInvoker';
 import OperationCanceledError from '../error/OperationCanceledError';
+import collectAll from './result/collectAll';
+import findSuccessful from './result/findSuccessful';
+import aggregateSuccessful from './result/aggregateSuccessful';
+import findError from './result/findError';
+import aggregateError from './result/aggregateError';
 
 export default class ResultCollector {
-    private firstFailedTask?: ITask;
-
     constructor(private readonly tasks: ReadonlyArray<ITask>) {
     }
 
-    hasError(): boolean {
-        return !!this.firstFailedTask;
-    }
-
+    // eslint-disable-next-line class-methods-use-this
     set(task: ITask, result: ITaskResult): void {
         const item = task;
         item.result = result;
-
-        if (result.error && !this.hasError()) {
-            this.firstFailedTask = item;
-        }
-    }
-
-    get all(): any[] {
-        return this.tasks
-            .map((item) => item.result);
-    }
-
-    get successful(): any {
-        return this.tasks
-            .find((item) => item.result?.value)?.result?.value;
-    }
-
-    get aggregateSuccessful(): any[] {
-        return this.tasks
-            .map((item) => item.result?.value)
-            .filter((result) => typeof result !== 'undefined');
-    }
-
-    get error(): unknown {
-        return this.firstFailedTask?.result?.error;
-    }
-
-    get aggregateError(): unknown {
-        const errors = this.tasks
-            .map((item) => item.result?.error)
-            .filter((result) => typeof result !== 'undefined');
-        return new AggregateError(errors, 'No Task in Invoker was resolved');
     }
 
     cancelNextTasks(currentTask: ITask): ITask[] {
@@ -60,21 +29,24 @@ export default class ResultCollector {
     }
 
     collect(strategy?: TInvokerStrategyReturn): any[] | unknown {
-        if (!strategy) {
-            return this.aggregateSuccessful;
+        switch (strategy) {
+            case TInvokerStrategyReturn.success:
+                return findSuccessful(this.tasks);
+
+            case TInvokerStrategyReturn.aggregateSuccess:
+                return aggregateSuccessful(this.tasks);
+
+            case TInvokerStrategyReturn.error:
+                return findError(this.tasks);
+
+            case TInvokerStrategyReturn.aggregateError:
+                return aggregateError(this.tasks);
+
+            case TInvokerStrategyReturn.all:
+                return collectAll(this.tasks);
+
+            default:
+                return aggregateSuccessful(this.tasks);
         }
-        if (strategy === TInvokerStrategyReturn.success) {
-            return this.successful;
-        }
-        if (strategy === TInvokerStrategyReturn.aggregateSuccess) {
-            return this.aggregateSuccessful;
-        }
-        if (strategy === TInvokerStrategyReturn.error) {
-            return this.error;
-        }
-        if (strategy === TInvokerStrategyReturn.all) {
-            return this.all;
-        }
-        return this.aggregateError;
     }
 }
