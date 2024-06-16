@@ -39,17 +39,17 @@ export type TTaskLimits = {
     timeout?: number,
 };
 
-export enum TInvokerStrategyReturn {
+export enum TInvokerStrategySettle {
     all = 'all',
     error = 'error',
     aggregateError = 'aggregateError',
-    success = 'success',
-    aggregateSuccess = 'aggregateSuccess',
+    successful = 'successful',
+    aggregateSuccessful = 'aggregateSuccessful',
 }
 
 export interface IInvokerStrategyResult {
-    continue: boolean,
-    return: TInvokerStrategyReturn,
+    runNext: boolean,
+    settle: TInvokerStrategySettle,
 }
 
 export interface IInvokerStrategy {

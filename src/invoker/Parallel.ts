@@ -1,5 +1,5 @@
 import {
-    IInvokerStrategy, ITask, TInvokerStrategyReturn, TTaskLimits,
+    IInvokerStrategy, ITask, TInvokerStrategySettle, TTaskLimits,
 } from './TInvoker';
 import TaskProcessor from './tasks/TaskProcessor';
 import ParallelIterator from './tasks/ParallelIterator';
@@ -35,7 +35,7 @@ export default class Parallel {
 
     private runNextTask(task?: ITask): void {
         const strategyRes = task && this.strategy(task);
-        const runNext = strategyRes?.continue ?? true;
+        const runNext = strategyRes?.runNext ?? true;
 
         while (runNext && this.iterator.next()) {
             this.executeTask();
@@ -46,7 +46,7 @@ export default class Parallel {
         }
 
         if (!runNext || this.iterator.done) {
-            this.settle(strategyRes?.return);
+            this.settle(strategyRes?.settle);
         }
     }
 
@@ -63,11 +63,11 @@ export default class Parallel {
         this.runNextTask(task);
     }
 
-    private settle(returnRes?: TInvokerStrategyReturn) {
-        const result = this.processor.collectResult(returnRes);
+    private settle(settleTasks?: TInvokerStrategySettle) {
+        const result = this.processor.collectResult(settleTasks);
 
-        if (returnRes === TInvokerStrategyReturn.error
-            || returnRes === TInvokerStrategyReturn.aggregateError
+        if (settleTasks === TInvokerStrategySettle.error
+            || settleTasks === TInvokerStrategySettle.aggregateError
         ) {
             this.promise.reject(result);
         } else {

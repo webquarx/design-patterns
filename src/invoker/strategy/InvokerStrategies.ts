@@ -1,29 +1,29 @@
-import { IInvokerStrategy, TInvokerStrategyReturn } from '../TInvoker';
+import { IInvokerStrategy, TInvokerStrategySettle } from '../TInvoker';
 
 const all: IInvokerStrategy = (task) => ({
-    continue: !task.result?.error,
-    return: task.result?.error
-        ? TInvokerStrategyReturn.error
-        : TInvokerStrategyReturn.aggregateSuccess,
+    runNext: !task.result?.error,
+    settle: task.result?.error
+        ? TInvokerStrategySettle.error
+        : TInvokerStrategySettle.aggregateSuccessful,
 });
 
 const any: IInvokerStrategy = (task) => ({
-    continue: !!task.result?.error,
-    return: task.result?.error
-        ? TInvokerStrategyReturn.aggregateError
-        : TInvokerStrategyReturn.success,
+    runNext: !!task.result?.error,
+    settle: task.result?.error
+        ? TInvokerStrategySettle.aggregateError
+        : TInvokerStrategySettle.successful,
 });
 
 const allSettled: IInvokerStrategy = () => ({
-    continue: true,
-    return: TInvokerStrategyReturn.all,
+    runNext: true,
+    settle: TInvokerStrategySettle.all,
 });
 
 const race: IInvokerStrategy = (task) => ({
-    continue: false,
-    return: task.result?.error
-        ? TInvokerStrategyReturn.error
-        : TInvokerStrategyReturn.success,
+    runNext: false,
+    settle: task.result?.error
+        ? TInvokerStrategySettle.error
+        : TInvokerStrategySettle.successful,
 });
 
 export default {

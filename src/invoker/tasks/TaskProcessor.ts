@@ -1,4 +1,4 @@
-import { ITask, ITaskResult, TInvokerStrategyReturn } from '../TInvoker';
+import { ITask, ITaskResult, TInvokerStrategySettle } from '../TInvoker';
 import OperationCanceledError from '../error/OperationCanceledError';
 import TaskStatus from './TaskStatus';
 import collectResult from './result/collectResult';
@@ -32,7 +32,7 @@ export default class TaskProcessor {
         TaskStatus.setPending(task);
     }
 
-    collectResult(strategy?: TInvokerStrategyReturn): any[] | unknown {
+    collectResult(strategy?: TInvokerStrategySettle): any[] | unknown {
         return collectResult(this.tasks, strategy);
     }
 }

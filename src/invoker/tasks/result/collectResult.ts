@@ -1,4 +1,4 @@
-import { ITask, TInvokerStrategyReturn } from '../../TInvoker';
+import { ITask, TInvokerStrategySettle } from '../../TInvoker';
 import findSuccessful from './findSuccessful';
 import aggregateSuccessful from './aggregateSuccessful';
 import findError from './findError';
@@ -7,22 +7,22 @@ import collectAll from './collectAll';
 
 export default function collectResult(
     tasks: ReadonlyArray<ITask>,
-    strategy?: TInvokerStrategyReturn,
+    strategy?: TInvokerStrategySettle,
 ): any[] | unknown {
     switch (strategy) {
-        case TInvokerStrategyReturn.success:
+        case TInvokerStrategySettle.successful:
             return findSuccessful(tasks);
 
-        case TInvokerStrategyReturn.aggregateSuccess:
+        case TInvokerStrategySettle.aggregateSuccessful:
             return aggregateSuccessful(tasks);
 
-        case TInvokerStrategyReturn.error:
+        case TInvokerStrategySettle.error:
             return findError(tasks);
 
-        case TInvokerStrategyReturn.aggregateError:
+        case TInvokerStrategySettle.aggregateError:
             return aggregateError(tasks);
 
-        case TInvokerStrategyReturn.all:
+        case TInvokerStrategySettle.all:
             return collectAll(tasks);
 
         default:
