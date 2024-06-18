@@ -700,7 +700,7 @@ invoker.tasks.forEach((item) => console.log(item.status))
 The property is accessible at any time, even when tasks are running.
 
 ### Execution Strategies
-Execution strategies allow for controlling the execution process by determining whether to stop or continue running the next task, and by setting how to handle the execution results.
+Execution strategies control the execution process by determining whether to stop or continue running the next task, and by setting how to handle the execution results.
 A strategy can be specified with the invoker ```strategy``` method. It returns the same invoker object.
 ```typescript
 await new Invoker([/* commands */])
@@ -708,31 +708,58 @@ await new Invoker([/* commands */])
     .parallel();
 ```
 
-#### All Strategy
-This is the default strategy. It is similar to the ```Promise.all``` method.
+#### all Strategy
+The ```all``` strategy is the default strategy. It is similar to the ```Promise.all``` method.
 Once all commands have finished, their results will be returned as an array.
 
 If any command encounters an error, the promise will be promptly rejected with the first error and the Invoker will stop the execution.
 Any tasks with ```Idle``` or ```Pending``` status will be rejected with an 'Operation canceled' error.
 
 ```typescript
- const invoker = new Invoker([
-    useCommand(
-        async () => await new Promise((resolve) => {
-            setTimeout(resolve, 10, 10);
-        }),
-    ),
-    useCommand(
-        async () => await new Promise((resolve) => {
-            setTimeout(resolve, 20, 20);
-        }),
-    ),
+function resolveTimeout(time) {
+    return new Promise((resolve) => {
+        setTimeout(resolve, time, time);
+    });
+} 
+
+const invoker = new Invoker([
+    useCommand(async () => await resolveTimeout(10)),
+    useCommand(async () => await resolveTimeout(20)),
 ]);
 
 invoker.strategy(InvokerStrategies.all);
 const res = await invoker.parallel();
+
 console.log(res);
 // Expected output: Array [10, 20]
+```
+
+#### allSettled Strategy
+The ```allSettled``` strategy waits until each task is finished, regardless of whether it was successful or not.
+It never fails with an exception for any task, even if a task has failed. The ```Operation Canceled``` exception cannot occur for any task.
+
+The strategy is similar to the ```Promise.allSettled``` method.
+
+When all tasks are finished, the results will be provided as an array of objects. Each object will contain a value field with the returned task value if the task was successful, or an error field containing the task error if it failed.
+For example, if a task fails due to a timeout with an 'Operation Timeout' exception, the error field will contain this exception.
+
+```typescript
+function rejectTimeout(time) {
+    return new Promise((resolve, reject) => {
+        setTimeout(() => { reject(new Error('rejected')) }, time);
+    });
+}
+
+const invoker = new Invoker([
+    useCommand(async () => await rejectTimeout(10)),
+    useCommand(async () => await resolveTimeout(20)),
+]);
+
+invoker.strategy(InvokerStrategies.allSettled);
+const res = await invoker.parallel();
+
+console.log(res);
+// Expected output: Array [{error: [Error: rejected]}, {value: 20}]
 ```
 
 ### Parallel
