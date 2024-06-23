@@ -827,6 +827,41 @@ console.log(res);
 // Expected output: 10
 ```
 
+#### Custom Strategy
+A custom strategy allows for customizing the task execution process and avoiding the limitations of predefined strategies in specific situations,
+especially when tasks return specific results and there is a need to stop or continue the execution process based on result analysis.
+
+To set up a custom strategy, specify a function with the settled task as the argument.
+Return an object from the function with the two properties:
+
+```runNext```: a boolean value indicating whether the invoker should continue the task execution.
+
+```settle```: a string value describing how to finish the task execution.
+
+Here are the possible values for the settle property:
+
+```all```: Invoker returns an array with all tasks' results as objects with ```value``` and ```error``` properties.
+
+```error```: Invoker returns the first error, excluding the ```Operation Cancelled``` error.
+
+```aggregateError```: Invoker returns an ```AggregateError``` error containing all errors as an array in the ```errors``` property. 
+
+```successful```: Invoker returns the result of the first successful task.
+
+```aggregateSuccessful```: Invoker returns an array containing the successful task results.
+
+Here is an example of implementing the ```allSettled``` strategy as a custom strategy:
+```typescript
+const allSettled = () => ({
+    runNext: true,
+    settle: 'all',
+});
+
+await new Invoker([/* commands */])
+    .strategy(allSettled)
+    .parallel();
+```
+
 ### Parallel
 Run multiple commands simultaneously, without waiting for each one to finish before starting the next.
 
