@@ -710,10 +710,13 @@ await new Invoker([/* commands */])
 
 #### all Strategy
 The ```all``` strategy is the default strategy. It is similar to the ```Promise.all``` method.
-Once all commands have finished, their results will be returned as an array.
+Once all tasks have finished, their results will be returned as an array.
 
 If any command encounters an error, the promise will be promptly rejected with the first error and the Invoker will stop the execution.
-Any tasks with ```Idle``` or ```Pending``` status will be rejected with an 'Operation canceled' error.
+The remaining tasks that are still in progress or pending will be canceled with an ```Operation Canceled``` error.
+
+The strategy behaviour is similar to the ```Promise.all``` method.
+
 
 ```typescript
 function resolveTimeout(time) {
@@ -738,10 +741,10 @@ console.log(res);
 The ```allSettled``` strategy waits until each task is finished, regardless of whether it was successful or not.
 It never fails with an exception for any task, even if a task has failed. The ```Operation Canceled``` exception cannot occur for any task.
 
-The strategy is similar to the ```Promise.allSettled``` method.
-
 When all tasks are finished, the results will be provided as an array of objects. Each object will contain a value field with the returned task value if the task was successful, or an error field containing the task error if it failed.
 For example, if a task fails due to a timeout with an 'Operation Timeout' exception, the error field will contain this exception.
+
+The strategy behaviour is similar to the ```Promise.allSettled``` method.
 
 ```typescript
 function rejectTimeout(time) {
@@ -760,6 +763,68 @@ const res = await invoker.parallel();
 
 console.log(res);
 // Expected output: Array [{error: [Error: rejected]}, {value: 20}]
+```
+
+#### any Strategy
+The ```any``` strategy allows waiting until the first successful task is finished, returning its result.
+The remaining tasks that are still in progress or pending will be canceled with an ```Operation Canceled``` error.
+
+If all tasks finish with errors, it will fail with an AggregateError containing the errors for each task.
+
+The strategy behaviour is similar to the ```Promise.any``` method.
+
+```typescript
+const invoker = new Invoker([
+    useCommand(async () => await rejectTimeout(10)), // result: timeout error
+    useCommand(async () => await resolveTimeout(20)), // result: 20
+    useCommand(async () => await resolveTimeout(30)), // result: Operation Cancelled error
+    useCommand(async () => await rejectTimeout(20)), // result: Operation Cancelled error
+]);
+
+invoker.strategy(InvokerStrategies.any);
+const res = await invoker.parallel();
+
+console.log(res);
+// Expected output: 20
+```
+
+#### race Strategy
+The race strategy waits for the first task to finish.
+It returns the result of the first task if it is successful.
+If the first finished task fails, it will return the task's error.
+
+The remaining tasks that are still in progress or pending will be canceled with an ```Operation Canceled``` error.
+
+The strategy behaviour is similar to the ```Promise.race``` method.
+
+Here is an example that fails:
+```typescript
+const invoker = new Invoker([
+    useCommand(async () => await rejectTimeout(10)), // result: timeout error
+    useCommand(async () => await resolveTimeout(20)), // result: Operation Cancelled error
+]);
+
+invoker.strategy(InvokerStrategies.race);
+const res = await invoker.parallel();
+
+console.log(res);
+// Expected output: [Error: timeout error]
+```
+
+Here is a successful example:
+```typescript
+const invoker = new Invoker([
+    useCommand(async () => await rejectTimeout(30)), // result: Operation Cancelled error
+    useCommand(async () => await resolveTimeout(10)), // result: 10
+    useCommand(async () => await resolveTimeout(20)), // result: Operation Cancelled error
+    useCommand(async () => await rejectTimeout(20)), // result: Operation Cancelled error
+]);
+
+invoker.strategy(InvokerStrategies.race);
+const res = await invoker.parallel();
+
+console.log(res);
+// Expected output: 10
 ```
 
 ### Parallel
