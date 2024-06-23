@@ -20,3 +20,4 @@ export type {
 } from './invoker/TInvoker';
 export { default as Invoker } from './invoker/Invoker';
 export { default as useTask } from './invoker/useTask';
+export * from './invoker/strategy/InvokerStrategies';
