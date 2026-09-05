@@ -246,7 +246,7 @@ const result = await workflow.execute(' 42 ');
 console.log(result); // ID:42
 ```
 
-[Continue with composing patterns](../guides/composing-patterns.md) for complete nesting, appending, Command adaptation, and Invoker examples.
+[Continue with composing patterns](../guides/composing-patterns.md) for chain nesting and appending, Command adaptation, conditional ownership, and the boundary where Invoker execution policy begins.
 
 ## Advanced usage
 

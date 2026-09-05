@@ -186,7 +186,7 @@ console.log(results);
 
 Each Chain still owns its internal step order. The Command boundary makes each workflow executable, and the Invoker starts both workflows together while returning their results in task order.
 
-[Continue with composing patterns](../guides/composing-patterns.md) for the full workflow and guidance on which pattern should own operation definition, step order, and execution policy.
+[Continue with composing patterns](../guides/composing-patterns.md) for chain nesting and appending, Command adaptation, conditional ownership, and the boundary where Invoker execution policy begins.
 
 ## Advanced usage
 

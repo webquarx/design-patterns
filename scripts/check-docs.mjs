@@ -13,6 +13,8 @@ import {
     isMap, isScalar, LineCounter, parseDocument,
 } from 'yaml';
 
+import validatePatternTeaching from './check-docs-patterns.mjs'; // eslint-disable-line import/extensions
+
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, '..');
 const CANONICAL_DIRECTORIES = new Map([
     ['docs/guides', 'guide'],
@@ -32,11 +34,6 @@ const REQUIRED_FILES = [
 ];
 const FRONTMATTER_KEYS = new Set(['title', 'description', 'type', 'order', 'exports']);
 const REQUIRED_FRONTMATTER_KEYS = ['title', 'description', 'type', 'order'];
-const REQUIRED_COMPOSITION_FILES = new Set([
-    'docs/patterns/chain-of-responsibility.md',
-    'docs/patterns/command.md',
-    'docs/patterns/invoker.md',
-]);
 const TEMPLATES = {
     guide: ['Goal', 'Prerequisites', 'Workflow', 'Examples', 'Common mistakes', 'Next steps'],
     pattern: [
@@ -338,22 +335,6 @@ function extractRootSections(tree) {
     });
 }
 
-function visibleCodeNodes(section) {
-    const codeNodes = [];
-    section.children.forEach((child) => {
-        visit(child, (node) => {
-            if (node.type === 'footnoteDefinition') {
-                return SKIP;
-            }
-            if (node.type === 'code') {
-                codeNodes.push(node);
-            }
-            return undefined;
-        });
-    });
-    return codeNodes;
-}
-
 function isFencedCode(source, node) {
     if (!node.position) {
         return false;
@@ -363,191 +344,6 @@ function isFencedCode(source, node) {
         node.position.start.offset + 3,
     );
     return opening === '```' || opening === '~~~';
-}
-
-function validatePatternOverview(file, sections, diagnostics) {
-    const overview = sections.find(({ text }) => text === 'Overview');
-    if (!overview) {
-        return;
-    }
-    const codeNodes = visibleCodeNodes(overview);
-    if (codeNodes.length !== 1) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            codeNodes[1] || overview.node,
-            'pattern-overview',
-            'Overview must contain exactly one visible code preview',
-        );
-        return;
-    }
-
-    const [preview] = codeNodes;
-    if (!preview.lang) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            preview,
-            'pattern-overview',
-            'Overview preview must be fenced and language-tagged',
-        );
-    }
-    const nonblankLines = preview.value
-        .split(/\r?\n/u)
-        .filter((line) => line.trim() !== '')
-        .length;
-    if (nonblankLines > 12) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            preview,
-            'pattern-overview',
-            'Overview preview must contain at most 12 nonblank code lines',
-        );
-    }
-}
-
-function visibleRootChildren(section) {
-    return section.children.filter(
-        (node) => node.type !== 'definition' && node.type !== 'footnoteDefinition',
-    );
-}
-
-function hasNestedList(list) {
-    let found = false;
-    list.children.forEach((item) => {
-        visit(item, 'list', () => {
-            found = true;
-            return SKIP;
-        });
-    });
-    return found;
-}
-
-function resolvesToComposingGuide(root, absolutePath, url) {
-    if (typeof url !== 'string'
-        || url.includes('?')
-        || url.includes('#')
-        || hasExternalUrlSyntax(url)) {
-        return false;
-    }
-    const decoded = safelyDecode(url);
-    if (decoded.error || path.isAbsolute(decoded.value)) {
-        return false;
-    }
-    return path.resolve(path.dirname(absolutePath), decoded.value)
-        === path.resolve(root, 'docs/guides/composing-patterns.md');
-}
-
-function validatePatternComposition(
-    root,
-    absolutePath,
-    file,
-    sections,
-    diagnostics,
-) {
-    const composition = sections.find(({ text }) => text === 'Composition');
-    if (!composition) {
-        if (REQUIRED_COMPOSITION_FILES.has(file)) {
-            const behavior = sections.find(({ text }) => text === 'Behavior');
-            addDiagnostic(
-                diagnostics,
-                file,
-                behavior?.node || { line: 1, column: 1 },
-                'pattern-composition',
-                'Composition is required for this initial Pattern page',
-            );
-        }
-        return;
-    }
-
-    const directLists = composition.children.filter(({ type }) => type === 'list');
-    const [list] = directLists;
-    if (directLists.length !== 1 || list.ordered) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            directLists[1] || list || composition.node,
-            'pattern-composition',
-            'Composition must contain exactly one direct-root unordered list',
-        );
-    }
-    if (list && (list.children.length < 1 || list.children.length > 3)) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            list,
-            'pattern-composition',
-            'Composition list must contain one to three top-level items',
-        );
-    }
-    if (list && list.children.some((item) => item.children.length === 0)) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            list,
-            'pattern-composition',
-            'Composition list items must not be empty',
-        );
-    }
-    if (list && hasNestedList(list)) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            list,
-            'pattern-composition',
-            'Composition list must be flat without nested child lists',
-        );
-    }
-
-    const codeNodes = visibleCodeNodes(composition);
-    if (codeNodes.length !== 1) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            codeNodes[1] || composition.node,
-            'pattern-composition',
-            'Composition must contain exactly one visible code preview',
-        );
-    } else {
-        const [preview] = codeNodes;
-        if (!preview.lang) {
-            addDiagnostic(
-                diagnostics,
-                file,
-                preview,
-                'pattern-composition',
-                'Composition preview must be fenced and language-tagged',
-            );
-        }
-        if (list?.position && preview.position
-            && preview.position.start.offset <= list.position.end.offset) {
-            addDiagnostic(
-                diagnostics,
-                file,
-                preview,
-                'pattern-composition',
-                'Composition preview must appear after the list',
-            );
-        }
-    }
-
-    const visibleChildren = visibleRootChildren(composition);
-    const finalBlock = visibleChildren.at(-1);
-    const hasGuideLink = finalBlock?.type === 'paragraph'
-        && finalBlock.children.some(
-            (node) => node.type === 'link'
-                && resolvesToComposingGuide(root, absolutePath, node.url),
-        );
-    if (!hasGuideLink) {
-        addDiagnostic(
-            diagnostics,
-            file,
-            finalBlock || composition.node,
-            'pattern-composition',
-            'Composition final visible block must be a paragraph with a direct composing-guide link',
-        );
-    }
 }
 
 function validateHeadings(file, tree, sections, metadata, expectedType, diagnostics) {
@@ -728,14 +524,14 @@ async function indexPage(root, absolutePath, diagnostics) {
         diagnostics,
     );
     if (expectedType === 'pattern') {
-        validatePatternOverview(file, sections, diagnostics);
-        validatePatternComposition(
+        validatePatternTeaching({
             root,
             absolutePath,
             file,
             sections,
             diagnostics,
-        );
+            addDiagnostic,
+        });
     }
     validatePortability(file, source, tree, diagnostics);
     return {
