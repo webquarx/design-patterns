@@ -692,13 +692,9 @@ describe('documentation validator', () => {
         expect(runValidator(root).status).toBe(0);
     });
 
-    test.each([
-        ['Guide', 'docs/guides/getting-started.md'],
-        ['Reference', 'docs/reference/invoker-tasks.md'],
-    ])('does not apply Pattern teaching diagnostics to a %s page', (name, file) => {
+    test('does not apply Pattern teaching diagnostics to Guide or Reference pages', () => {
         const root = createFixture();
         roots.push(root);
-        replace(root, file, 'description:', 'description:');
 
         const result = runValidator(root);
 

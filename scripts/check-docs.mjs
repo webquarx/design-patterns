@@ -319,26 +319,23 @@ function validSectionSequences(type) {
 }
 
 function extractRootSections(tree) {
-    const sections = [];
-    tree.children.forEach((node, index) => {
-        if (node.type !== 'heading' || node.depth !== 2) {
-            return;
+    const sectionIndexes = tree.children.reduce((indexes, node, index) => {
+        if (node.type === 'heading' && node.depth === 2) {
+            indexes.push(index);
         }
-        const nextSectionIndex = tree.children.findIndex(
-            (candidate, candidateIndex) => candidateIndex > index
-                && candidate.type === 'heading'
-                && candidate.depth === 2,
-        );
-        sections.push({
+        return indexes;
+    }, []);
+    return sectionIndexes.map((index, sectionIndex) => {
+        const node = tree.children[index];
+        return {
             node,
             text: toString(node).trim(),
             children: tree.children.slice(
                 index + 1,
-                nextSectionIndex >= 0 ? nextSectionIndex : tree.children.length,
+                sectionIndexes[sectionIndex + 1] ?? tree.children.length,
             ),
-        });
+        };
     });
-    return sections;
 }
 
 function visibleCodeNodes(section) {
@@ -361,10 +358,14 @@ function isFencedCode(source, node) {
     if (!node.position) {
         return false;
     }
-    return /^(?:`{3,}|~{3,})/u.test(source.slice(node.position.start.offset));
+    const opening = source.slice(
+        node.position.start.offset,
+        node.position.start.offset + 3,
+    );
+    return opening === '```' || opening === '~~~';
 }
 
-function validatePatternOverview(file, source, sections, diagnostics) {
+function validatePatternOverview(file, sections, diagnostics) {
     const overview = sections.find(({ text }) => text === 'Overview');
     if (!overview) {
         return;
@@ -382,7 +383,7 @@ function validatePatternOverview(file, source, sections, diagnostics) {
     }
 
     const [preview] = codeNodes;
-    if (!isFencedCode(source, preview) || !preview.lang) {
+    if (!preview.lang) {
         addDiagnostic(
             diagnostics,
             file,
@@ -442,7 +443,6 @@ function validatePatternComposition(
     root,
     absolutePath,
     file,
-    source,
     sections,
     diagnostics,
 ) {
@@ -511,7 +511,7 @@ function validatePatternComposition(
         );
     } else {
         const [preview] = codeNodes;
-        if (!isFencedCode(source, preview) || !preview.lang) {
+        if (!preview.lang) {
             addDiagnostic(
                 diagnostics,
                 file,
@@ -616,12 +616,7 @@ function validatePortability(file, source, tree, diagnostics) {
             ]);
         }
         if (node.type === 'code' && node.position) {
-            const lineEnd = source.indexOf('\n', node.position.start.offset);
-            const opening = source.slice(
-                node.position.start.offset,
-                lineEnd >= 0 ? lineEnd : source.length,
-            );
-            if (/^(?:`{3,}|~{3,})/u.test(opening) && !node.lang) {
+            if (isFencedCode(source, node) && !node.lang) {
                 addDiagnostic(
                     diagnostics,
                     file,
@@ -733,12 +728,11 @@ async function indexPage(root, absolutePath, diagnostics) {
         diagnostics,
     );
     if (expectedType === 'pattern') {
-        validatePatternOverview(file, source, sections, diagnostics);
+        validatePatternOverview(file, sections, diagnostics);
         validatePatternComposition(
             root,
             absolutePath,
             file,
-            source,
             sections,
             diagnostics,
         );
