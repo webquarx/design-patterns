@@ -15,9 +15,20 @@ exports:
 
 ## Overview
 
-Chain of Responsibility passes execution arguments through an ordered series of steps. Each step performs one part of the work and decides whether to call the next step. A step can therefore transform shared context, end the pipeline early, or route execution through a conditional subchain.
+Chain of Responsibility is an ordered pipeline in which each step does part of the work and decides whether the next step should run.
 
-The package supports class-based steps, ordinary functions, existing chains, Commands, and conditional chain definitions. These forms can be mixed in the same pipeline, so a chain can stay small at first and gain named classes only where they make the workflow clearer.
+```typescript
+import { useChain } from '@webquarx/design-patterns';
+
+const transform = useChain([
+    (next, value: number) => next(value + 2),
+    (next, value: number) => next(value * 3),
+]);
+const result = await transform.execute(4);
+console.log(result); // 18
+```
+
+The result makes both the declared order and continuation visible: each step transforms the value, passes it on, and leaves the final value for the caller.
 
 ## When to use
 
@@ -33,9 +44,9 @@ Do not use a Chain to schedule unrelated operations concurrently. Use an [Invoke
 
 ## Quick start
 
-### Link class-based steps directly
+### Name a class-based step
 
-Extend `ChainOfResponsibilityStep` when a step benefits from a named class or constructor state. Call `super.execute(...)` to pass the current arguments to the next step.
+Use a class when a step benefits from a descriptive name, constructor state, or reuse in several pipelines. Override the asynchronous `execute` method, perform this step's work, and call `super.execute(...)` to continue.
 
 ```typescript
 import { ChainOfResponsibilityStep } from '@webquarx/design-patterns';
@@ -50,7 +61,13 @@ class RecordStep extends ChainOfResponsibilityStep {
         return await super.execute(events);
     }
 }
+```
 
+### Link named steps manually
+
+The ordinary class-based form creates each step and connects it explicitly:
+
+```typescript
 const firstStep = new RecordStep('first');
 const secondStep = new RecordStep('second');
 const thirdStep = new RecordStep('third');
@@ -65,9 +82,9 @@ await firstStep.execute(events); // first, second, third
 
 `setNext` returns the step that was just attached. The chained calls above therefore link `firstStep` to `secondStep`, then `secondStep` to `thirdStep`.
 
-### Construct from an ordered array
+### Let an ordered array link the steps
 
-When the steps are already ordered, pass them to `ChainOfResponsibility`. The constructor links them for you, and the wrapper itself behaves like a normal chain step.
+When the order is already present in an array, `ChainOfResponsibility` removes the need to name every instance or repeat `setNext` calls. The constructor links every entry in array order, including a function step mixed between class instances.
 
 ```typescript
 import { ChainOfResponsibility } from '@webquarx/design-patterns';
@@ -85,24 +102,11 @@ const events: string[] = [];
 await chain.execute(events); // first, second, third
 ```
 
-`useChain` also accepts a single conditional definition. The predicate receives the same execution arguments as the selected branch.
-
-```typescript
-import { useChain } from '@webquarx/design-patterns';
-
-const approvedStep = useChain({
-    chain: (next, context: { approved: boolean }) => next(context),
-    canExecute: (context: { approved: boolean }) => context.approved,
-});
-
-await approvedStep.execute({ approved: true });
-```
-
-The first argument received by a function step is the continuation for the next step. It is the function equivalent of calling `super.execute(...)` in a class-based step.
+The automatic form preserves the same result while leaving the code focused on the steps and their order.
 
 ### Construct with `useChain`
 
-Use `useChain` when functions are the natural way to describe the steps. It can create one reusable function step or a complete mixed chain.
+Use `useChain` when functions are the natural starting point. It can turn one function into a reusable step or build a complete chain from reused steps, inline functions, and class instances.
 
 ```typescript
 import { useChain } from '@webquarx/design-patterns';
@@ -116,11 +120,11 @@ const firstStep = useChain(
 
 const chain = useChain([
     firstStep,
+    new RecordStep('second'),
     (next, events: string[]) => {
-        events.push('second');
+        events.push('third');
         return next(events);
     },
-    new RecordStep('third'),
 ]);
 
 const events: string[] = [];
@@ -137,36 +141,29 @@ The primary public exports are:
 | `ChainOfResponsibility` | Builds and links a chain from one supported step or an ordered array. |
 | `useChain` | Creates a chain step from the same function, step, array, Command, or conditional forms. |
 | `IChainOfResponsibilityStep` | Public TypeScript interface for an executable step that can link to another step. |
-| `IConditionalChainOfResponsibility` | Public TypeScript shape containing `chain`, `canExecute`, and optional `elseChain` fields. |
-
-A class step overrides `execute` and delegates when the pipeline should continue:
-
-```typescript
-import { ChainOfResponsibilityStep } from '@webquarx/design-patterns';
-
-class ParseStep extends ChainOfResponsibilityStep {
-    async execute(input: string): Promise<string> {
-        const parsed = input.trim();
-        return await super.execute(parsed);
-    }
-}
-```
-
-A function step has the corresponding shape `(next, ...args)`. Call `next(...args)` with the arguments that the following step should receive. Returning without calling `next` stops that route.
-
-A conditional definition accepts a `chain` containing a step, another chain, a step function, or an array of those forms. Its `canExecute` field accepts either a boolean or a synchronous or asynchronous predicate. `elseChain` accepts the same chain forms and is optional.
+| `IConditionalChainOfResponsibility` | Type for `chain` and optional `elseChain` step forms selected by a boolean, synchronous predicate, or asynchronous predicate. |
 
 ## Behavior
 
-Steps run in their declared order as long as each one calls its continuation. Execution arguments are forwarded unchanged unless a step deliberately passes different values. When the last step delegates, the default result is `undefined` for no arguments, the argument itself for one argument, or an array for several arguments.
+### Continue, stop, and forward a result
 
-`ChainOfResponsibility` links its input automatically and extends `ChainOfResponsibilityStep`, so an entire chain can be inserted wherever another step is accepted.
+Steps run in their declared order only while each one continues. A class step continues with `super.execute(...args)`; a function step receives the equivalent `next(...args)` callback as its first argument. Either form can forward the original arguments, replace them with transformed values, or return without continuing to end that route intentionally.
 
-### Conditional subchains continue the outer chain
+Every step returns the result produced farther down the route. When the final step delegates, the default result is `undefined` for no arguments, the argument itself for one argument, or an array for several arguments. A final step that returns its own value replaces that default result for the whole chain.
 
-A false condition skips its `chain`; it does not stop the containing pipeline. When `elseChain` is present, that branch runs instead. Either route then continues to the next outer step.
+### Choose a step form
 
-The condition below is evaluated only after the first step changes the context. Because `canExecute` is a function, it reads the current value and selects the fallback branch.
+`ChainOfResponsibility` and `useChain` accept a class or interface step, a function step, an existing chain, a Command, a conditional definition, or an ordered array of those forms. Array construction links the entries automatically. `useChain` can therefore create either one reusable function step or a complete mixed chain.
+
+`ChainOfResponsibility` extends `ChainOfResponsibilityStep`. An entire chain can be nested wherever another step is accepted, and automatic linking appends after the nested chain's last step so its existing route remains reachable.
+
+### Route from live execution context
+
+A conditional definition can contain any supported step form in `chain` and optional `elseChain` fields. Its `canExecute` value may be a boolean or a predicate that receives the current execution arguments. `useChain` accepts that definition directly to create a single conditional step.
+
+A false condition skips `chain`; it does not stop the containing pipeline. When `elseChain` is present, that branch runs instead. Either route then continues to the next outer step.
+
+Here the named conditional step is reached only after the first step changes the context. Its predicate reads that live value, selects `elseChain`, and still allows the final outer step to run.
 
 ```typescript
 import { useChain } from '@webquarx/design-patterns';
@@ -176,23 +173,25 @@ type Context = {
     events: string[];
 };
 
+const approvalRoute = useChain({
+    chain: (next, context: Context) => {
+        context.events.push('approved');
+        return next(context);
+    },
+    elseChain: (next, context: Context) => {
+        context.events.push('rejected');
+        return next(context);
+    },
+    canExecute: (context: Context) => context.approved,
+});
+
 const pipeline = useChain([
     (next, context: Context) => {
         context.approved = false;
         context.events.push('checked');
         return next(context);
     },
-    {
-        chain: (next, context: Context) => {
-            context.events.push('approved');
-            return next(context);
-        },
-        elseChain: (next, context: Context) => {
-            context.events.push('rejected');
-            return next(context);
-        },
-        canExecute: (context: Context) => context.approved,
-    },
+    approvalRoute,
     (next, context: Context) => {
         context.events.push('finished');
         return next(context);
@@ -227,11 +226,31 @@ const result = await chain.execute('ready'); // READY
 
 ## Composition
 
-Chains can be appended, nested, used through the Command interface, or built with guarded Commands as individual steps. These operations have different continuation behavior, so their complete examples live in [composing patterns](../guides/composing-patterns.md).
+A Chain can keep ownership of operation order while another pattern supplies an executable boundary or workload policy:
 
-Use `setLast` when you mean to append after every existing step. Calling `setNext` on the head of an existing chain changes that object's immediate link instead.
+- **Chain + Chain:** Assemble separately built Chain fragments into one ordered workflow without making either fragment know its neighbors.
+- **Chain + Command:** Put a guarded Command inside a Chain so the adapter forwards the current arguments, awaits its guard, and continues after a skipped or completed Command.
+- **Chain + Command + Invoker:** Expose complete Chains through `useCommand`, then let an Invoker run those workflows with concurrency, retries, timeouts, or result collection.
+
+```typescript
+import { useChain } from '@webquarx/design-patterns';
+
+const normalize = useChain(
+    (next, value: string) => next(value.trim()),
+);
+const identify = useChain(
+    (next, value: string) => next(`ID:${value}`),
+);
+const workflow = useChain([normalize, identify]);
+const result = await workflow.execute(' 42 ');
+console.log(result); // ID:42
+```
+
+[Continue with composing patterns](../guides/composing-patterns.md) for complete nesting, appending, Command adaptation, and Invoker examples.
 
 ## Advanced usage
+
+### Use complementary conditions
 
 Multiple conditional subchains can describe complementary routes without an `elseChain`. Each predicate receives the same live execution context when its step is reached.
 
@@ -257,10 +276,36 @@ const chain = useChain([
     },
 ]);
 
-await chain.execute({ authenticated: true, events: [] });
+const context = { authenticated: true, events: [] as string[] };
+await chain.execute(context);
+console.log(context.events); // ['member']
 ```
 
-Conditional definitions can also be nested or can contain arrays. Keep deeper routing readable by extracting a named subchain when several levels begin to obscure the order.
+### Nest deeper routes
+
+Conditional definitions can contain another conditional definition, an existing chain, or an array of mixed steps. That makes deeper routing possible, but several inline levels quickly hide execution order. Extract a named subchain when the reader would otherwise need to trace nested definitions to discover which step runs next.
+
+### Append after the current route
+
+Use `setLast` when an existing chain should keep all its steps and then continue into another chain. It walks to the actual final step before attaching the new fragment.
+
+```typescript
+import { useChain } from '@webquarx/design-patterns';
+
+const first = useChain((next, order: string[]) => {
+    order.push('first');
+    return next(order);
+});
+const second = useChain((next, order: string[]) => {
+    order.push('second');
+    return next(order);
+});
+
+first.setLast(second);
+const order: string[] = [];
+await first.execute(order);
+console.log(order); // ['first', 'second']
+```
 
 ## Common mistakes
 
@@ -269,6 +314,8 @@ Conditional definitions can also be nested or can contain arrays. Keep deeper ro
 Do not pass a boolean computed before the chain runs when an earlier step can change the context. The boolean is captured immediately and is already stale when the conditional step is reached.
 
 ```typescript
+import { useChain } from '@webquarx/design-patterns';
+
 const context = { canExecute: true };
 
 const chain = useChain([
@@ -286,6 +333,8 @@ const chain = useChain([
 Pass a predicate instead so the step reads the current execution argument:
 
 ```typescript
+import { useChain } from '@webquarx/design-patterns';
+
 const chain = useChain([
     (next, context: { canExecute: boolean }) => {
         context.canExecute = false;
