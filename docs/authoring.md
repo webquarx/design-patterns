@@ -77,7 +77,7 @@ Pattern pages use this sequence:
 4. `Quick start`
 5. `API`
 6. `Behavior`
-7. Optional `Composition`
+7. `Composition` for the initial Command, Chain of Responsibility, and Invoker pages; optional for future Pattern pages
 8. Optional `Advanced usage`
 9. `Common mistakes`
 10. `Related documentation`
@@ -103,6 +103,28 @@ Reference pages use this sequence:
 6. `Related documentation`
 
 If present, `Edge cases` must occur between `Examples` and `Related documentation`.
+
+### Pattern teaching sequence
+
+The Pattern template defines where information belongs, but the page must also teach the pattern from its smallest useful form to its more demanding applications. Follow this progression: first-success preview, decision boundary, primary benefit, core features, composition preview, and advanced details.
+
+- `Overview` begins with a plain-language definition and includes exactly one fenced code preview. The preview shows the smallest recognizable successful use of the pattern and an observable result in no more than 12 non-blank code lines. Keep optional configuration, secondary features, composition, and caveats out of this example. After the preview, end the section with one short paragraph explaining the value that the result demonstrates.
+- `When to use` and `When not to use` establish the decision boundary without teaching the API again.
+- `Quick start` continues from the preview instead of repeating it. Lead the reader to the pattern's primary practical benefit. When the library removes ordinary boilerplate, show the ordinary form immediately before the simpler library form so the benefit is visible rather than merely claimed.
+- `API` is a compact map of public entry points. Do not interrupt the learning sequence with exhaustive signatures, implementation details, or examples already shown nearby.
+- `Behavior` introduces core features in the order a new user is likely to need them. An ordinary standalone creation path or a feature central to the pattern's value belongs here or in `Quick start`, even when its TypeScript syntax requires explanation. Composition adapters and uncommon overloads may remain in `Composition` or `Advanced usage`. Introduce each feature with the need it solves, keep its example focused on the new behavior, and state the observable result.
+- `Composition` is a preview, not the complete integration guide. Use one flat unordered list of one to three concrete possibilities, ordered from the most approachable or common case to the more involved case. Every item names the patterns being combined and the practical outcome that combination enables. Follow the list with exactly one focused fenced code preview of the most approachable combination. Omit the full multi-pattern tutorial, and make the final visible paragraph a direct link to [Composing patterns](guides/composing-patterns.md). The initial Command, Chain of Responsibility, and Invoker pages require this section because they document real interoperability; a future Pattern page may omit it.
+- `Advanced usage` is reserved for optional combinations, complex typing, merge or override behavior, and less common variants. Do not place the primary benefit or an ordinary public creation path here.
+- `Common mistakes` follows the feature that the reader could misuse. Keep the detailed cause and correction here instead of burdening the first example with defensive explanation.
+- `Related documentation` names a useful next step and explains why to follow it. Do not end with an unqualified list of links.
+
+This progression controls disclosure, not document size. A straightforward pattern can satisfy a section in one paragraph, while a feature-rich pattern can use H3 headings to build a longer feature ladder inside `Behavior`.
+
+### Structural validation and editorial review
+
+Automated Pattern teaching checks apply only to canonical pages whose resolved type is `pattern`; Guide and Reference validation does not inherit these rules. The validator reads root-level H2 section boundaries from the Markdown tree and checks only objective structure: Overview preview count, fenced form, and line budget; required initial Composition sections; Composition list shape and size; the single preview's position after that list; and the final direct link resolving to `docs/guides/composing-patterns.md`.
+
+Meaning remains an editorial responsibility. Review whether the definition is plain, the first success and its result are understandable, Quick start exposes the primary benefit without restarting, each Composition item names real patterns and a practical payoff, examples are approachable and accurate, features appear in a useful order, and the prose retains a natural problem-example-result cadence. Do not encode these judgments as keyword rules.
 
 ## Portable Markdown
 
@@ -204,6 +226,9 @@ Before review, confirm all of the following:
 - Markdown uses only the portable subset, every fenced block has a language, and inline code uses single backticks.
 - Canonical links are exact-case relative `.md` paths with valid anchors and do not escape the repository.
 - Examples import from the package root and representative behavior has been checked against source and tests.
+- Pattern prose follows the teaching sequence: one successful Overview preview within the 12-line budget, primary benefit in Quick start, core features in Behavior, a structurally complete composition preview when present, and genuinely advanced details only in Advanced usage.
+- Each initial Pattern page includes Composition; every Composition uses a flat one-to-three-item list, one focused fenced preview after it, and a final direct link to `docs/guides/composing-patterns.md`.
+- Editorial review confirms the Overview definition and result, practical benefit, Composition names and payoffs, feature order, and natural prose rather than relying on validator keywords.
 - Prose explains the problem before the API, keeps examples near explanations, and states mistakes as cause plus correction.
 - README migration rows retain their stable IDs and have an explicit merge target when content is combined.
 - `npm run docs:check` passes when the validator is available, and `git diff --check` reports no whitespace errors.

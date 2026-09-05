@@ -13,27 +13,39 @@ exports:
 
 ## Overview
 
-Command represents an operation as an object. The code that creates or schedules the command does not need to know how the receiver performs the work, and the operation can carry its own state independently of the caller.
+Command turns an operation into an object, separating the sender that requests the work from the receiver that performs it. Its smallest subclass only needs to implement the asynchronous `execute` method because the base class already supplies a guard that allows execution by default.
 
-Operation parameters are often supplied when a command is constructed so `execute()` needs no caller context. That is a convention, not a restriction: this implementation also supports arguments passed directly to `execute(...)`, and `useCommand` forwards them to the wrapped function or object method.
+```typescript
+import { Command } from '@webquarx/design-patterns';
+
+class EchoCommand extends Command {
+    async execute(value: string): Promise<string> {
+        return value;
+    }
+}
+
+await new EchoCommand().execute('ready'); // ready
+```
+
+That is everything the smallest Command subclass must define. Once the operation has an object form, it can also keep its own values and be passed, stored, guarded, or scheduled independently of the caller.
 
 ## When to use
 
-Use a Command when an operation needs to be stored, passed, guarded, or scheduled independently of the code that invokes it. It is also a useful boundary when an operation carries configuration or must become a step in a larger Chain or a task in an Invoker.
+Use a Command when an operation needs to travel with its data. This is useful when the operation must be created now and executed later, passed to another part of the application, checked before execution, or reused in a larger workflow.
 
-Choose a class when the operation has a stable domain name or benefits from explicit constructor behavior. Choose `useCommand` for a local operation that reads clearly as a function or object.
+Start with a class when the operation has a clear name in the application. Use `useCommand` when a small local operation reads more clearly as a function or object.
 
 ## When not to use
 
-Do not wrap a local function merely to give it another method name. A Command earns its place when object identity, properties, deferred execution, a guard, or composition creates useful control.
+Do not wrap a function only to give it an `execute` method. A Command earns its place when keeping data, delaying execution, adding a guard, or passing the operation to another pattern makes the calling code simpler.
 
 Do not use a Command to own scheduling policy for a workload. When several commands need concurrency limits, retries, timeouts, task state, or result strategies, pass them to an [Invoker](./invoker.md).
 
 ## Quick start
 
-### Define a class with explicit constructor state
+### Keep operation values on the command
 
-The classic form declares the operation's properties and initializes them in the constructor. `execute` remains independent of the caller because the value and receiver are already stored on the instance.
+Commands commonly receive their values during construction. The caller can then execute the operation without rebuilding its context each time.
 
 ```typescript
 import { Command } from '@webquarx/design-patterns';
@@ -59,115 +71,11 @@ const command = new SetValueCommand(
 await command.execute(); // ready
 ```
 
-### Create a command from a function
+This is an ordinary TypeScript constructor: every property is declared and assigned explicitly. The library can remove that repeated setup.
 
-For a compact command, pass an asynchronous function to `useCommand`. Arguments supplied to `execute` are forwarded to that function.
+### Let Command create the properties
 
-```typescript
-import { useCommand } from '@webquarx/design-patterns';
-
-const normalize = useCommand(
-    async (value: string) => value.trim().toLowerCase(),
-);
-
-await normalize.execute('  Ready  '); // ready
-```
-
-## API
-
-The primary public exports are:
-
-| Export | Purpose |
-|---|---|
-| `Command<T>` | Abstract base class. It assigns optional constructor properties and provides a default `canExecute()` that returns `true`. |
-| `ICommand` | Public executable shape with `execute(...)` and an optional `canExecute(...)` guard. |
-| `useCommand` | Creates or adapts a Command from an execute function, a command object, or a Chain step. |
-
-A `Command` subclass must provide the asynchronous `execute` method:
-
-```typescript
-import { Command } from '@webquarx/design-patterns';
-
-class EchoCommand extends Command {
-    async execute(value: string): Promise<string> {
-        return value;
-    }
-}
-```
-
-`useCommand` supports three forms:
-
-- `useCommand(execute, props?)` wraps an execute function and makes `props` available through `this`.
-- `useCommand(command, props?)` uses an object that already provides `execute` and optionally `canExecute`, then merges additional properties into it.
-- `useCommand(chainStep)` exposes an existing Chain step through the Command interface. See [composing patterns](../guides/composing-patterns.md#use-a-chain-through-the-command-interface).
-
-## Behavior
-
-### Constructor properties
-
-The generic base class assigns constructor properties to the instance, so a subclass can declare their type without writing each assignment by hand. The assignment is shallow: it supplies TypeScript access to the declared properties and places their current values on the instance, but it does not clone nested values.
-
-### Guards describe whether an adapter may execute
-
-`Command.canExecute()` returns `true` by default. A subclass can override it with a synchronous or asynchronous method, and the guard receives the same execution arguments as `execute` when a Chain or Invoker adapter runs the command.
-
-```typescript
-import { Command } from '@webquarx/design-patterns';
-
-type PublishContext = {
-    approved: boolean;
-    value: string;
-};
-
-class PublishCommand extends Command {
-    canExecute(context: PublishContext): boolean {
-        return context.approved;
-    }
-
-    async execute(context: PublishContext): Promise<string> {
-        return context.value;
-    }
-}
-```
-
-Calling `command.execute(...)` directly does not call `canExecute(...)`. The guard is consulted by the adapters that run a Command inside a [Chain](./chain-of-responsibility.md) or an [Invoker](./invoker.md), and those adapters await asynchronous guards. If application code invokes a guarded command directly, it must check and await the guard itself.
-
-### Object properties merge with explicit properties
-
-When the first `useCommand` argument is a command object, that object's properties remain available through `this`. Properties passed as the second argument are assigned onto the same object and override object defaults with the same key. The `execute` and `canExecute` keys are the exception: values for those two keys in the second argument are ignored so they cannot replace the command object's methods.
-
-```typescript
-import { useCommand } from '@webquarx/design-patterns';
-
-type Defaults = { prefix: string };
-type Overrides = { prefix?: string; suffix: string };
-
-const definition = {
-    prefix: 'default',
-    async execute(this: Defaults & Overrides, value: string) {
-        return this.prefix + value + this.suffix;
-    },
-};
-
-const command = useCommand<Overrides>(definition, {
-    prefix: 'custom-',
-    suffix: '!',
-});
-
-await command.execute('value'); // custom-value!
-```
-
-## Composition
-
-A Command can become a guarded step in a Chain, and a Chain can be exposed through the Command interface. The adapters preserve execution arguments but own different continuation behavior. [Composing patterns](../guides/composing-patterns.md) shows both directions and explains where the guard belongs.
-
-An Invoker accepts Commands as workload items and applies execution policy around them. The Command still owns the individual operation; the Invoker owns concurrency, retries, timeouts, task state, and result settlement.
-
-## Advanced usage
-
-### Let the base class assign constructor properties
-
-Pass a property type to `Command<T>` when a class benefits from named behavior but not from repetitive property assignments.
+Pass a property description to `Command<T>`, then construct the command with one object. The base class copies that object's properties onto the command instance and TypeScript makes them available through `this`.
 
 ```typescript
 import { Command } from '@webquarx/design-patterns';
@@ -191,9 +99,43 @@ const command = new SetValueCommand({
 await command.execute(); // ready
 ```
 
+The behavior is the same as in the previous example, but the class needs no property declarations, constructor parameters, or assignments. This is the main convenience of the generic `Command<T>` form.
+
+### Use a function for a small command
+
+When a class would add no useful name or state, pass an asynchronous function to `useCommand`. Arguments supplied to `execute` are forwarded to that function.
+
+```typescript
+import { useCommand } from '@webquarx/design-patterns';
+
+const normalize = useCommand(
+    async (value: string) => value.trim().toLowerCase(),
+);
+
+await normalize.execute('  Ready  '); // ready
+```
+
+## API
+
+There are two common ways to create a command. Extend `Command` for a named class, or call `useCommand` for a compact function or object. `ICommand` is the shared public shape used when code only needs something executable.
+
+| Export | Purpose |
+|---|---|
+| `Command<T>` | Abstract base class for a named Command. It can assign constructor properties and provides a default `canExecute()` that returns `true`. |
+| `useCommand` | Creates a Command from an execute function, a command object, or a Chain step. |
+| `ICommand` | Describes an object with `execute(...)` and an optional `canExecute(...)` guard. |
+
+## Behavior
+
+Operation values are often supplied when the command is constructed so `execute()` needs no arguments. That is a convention, not a restriction: this implementation also accepts arguments passed directly to `execute(...)`.
+
+### Constructor properties
+
+The generic base class assigns constructor properties to the instance, as shown in Quick start. The assignment is shallow: it places the current property values on the command but does not clone nested objects or arrays.
+
 ### Read function properties through `this`
 
-Pass properties as the second `useCommand` argument when a function command needs compact instance state. Use a normal function so the adapter can bind `this` to the command.
+The function form of `useCommand` can keep properties too. Pass them as the second argument and use a normal function so the adapter can bind `this` to the command.
 
 ```typescript
 import { useCommand } from '@webquarx/design-patterns';
@@ -210,14 +152,39 @@ const increment = useCommand<IncrementProps>(
 await increment.execute(3); // 5
 ```
 
-### Supply `execute` and `canExecute` together
+### Guards describe whether an adapter may execute
 
-The object form keeps the operation and its guard adjacent. Both methods may be asynchronous.
+After the operation itself works, add `canExecute` when another pattern needs to decide whether it may run. The method returns `true` by default. A subclass can override it with a synchronous or asynchronous method, and the guard receives the same arguments as `execute` when a Chain or Invoker runs the command.
 
 ```typescript
-import { useCommand } from '@webquarx/design-patterns';
+import { Command } from '@webquarx/design-patterns';
 
-const command = useCommand({
+type PublishContext = {
+    approved: boolean;
+    value: string;
+};
+
+class PublishCommand extends Command {
+    canExecute(context: PublishContext): boolean {
+        return context.approved;
+    }
+
+    async execute(context: PublishContext): Promise<string> {
+        return context.value;
+    }
+}
+```
+
+Calling `command.execute(...)` directly does not call `canExecute(...)`. The guard is consulted by the adapters that run a Command inside a [Chain](./chain-of-responsibility.md) or an [Invoker](./invoker.md), and those adapters await asynchronous guards. If application code invokes a guarded command directly, it must check and await the guard itself.
+
+### Supply `execute` and `canExecute` together
+
+The object form of `useCommand` keeps the operation and its guard adjacent. Both methods may be asynchronous.
+
+```typescript
+import { type ICommand, useCommand } from '@webquarx/design-patterns';
+
+const command: ICommand = useCommand({
     execute: async (value: string) => value.toUpperCase(),
     canExecute: async (value: string) => value.length > 0,
 });
@@ -230,28 +197,63 @@ if (allowed) {
 }
 ```
 
-When the guard returns `false`, the body above is not called. This explicit check is necessary because the example invokes `execute` directly rather than through a Chain or Invoker.
+The explicit check is necessary because this example invokes `execute` directly. A Chain or Invoker performs the same guard check through its Command adapter.
 
-### Give merged object properties an explicit type
+## Composition
 
-Assign the command definition to a variable when its method needs a `this` type that combines properties from the definition and the second `useCommand` argument.
+A Command can participate in a larger workflow without taking ownership of that workflow:
+
+- **Command + Chain:** Put a guarded Command in a Chain when earlier steps prepare its input or decide whether it may run.
+- **Chain + Command:** Expose a complete Chain through the Command interface when the caller should see one executable operation instead of its internal steps.
+- **Command + Invoker:** Pass Commands, including wrapped Chains, to an Invoker when several operations need parallel execution, retries, timeouts, or result settlement.
+
+```typescript
+import { useChain, useCommand } from '@webquarx/design-patterns';
+
+const events: string[] = [];
+const publish = useCommand({
+    execute: async () => events.push('published'),
+    canExecute: (approved: boolean) => approved,
+});
+
+const workflow = useChain([publish]);
+await workflow.execute(false);
+await workflow.execute(true);
+console.log(events); // ['published']
+```
+
+[Continue with composing patterns](../guides/composing-patterns.md) for complete examples and the rules that determine which pattern owns the operation, order, and execution policy.
+
+## Advanced usage
+
+### Merge object properties
+
+When the first `useCommand` argument is a command object, that object's properties remain available through `this`. Properties passed as the second argument are assigned onto the same object and override object defaults with the same key.
+
+Assign the command definition to a variable when its method needs an explicit `this` type that combines properties from both objects.
 
 ```typescript
 import { useCommand } from '@webquarx/design-patterns';
 
-type Label = { label: string };
-type Punctuation = { punctuation: string };
+type Defaults = { prefix: string };
+type Overrides = { prefix?: string; suffix: string };
 
 const definition = {
-    label: 'Ready',
-    async execute(this: Label & Punctuation) {
-        return this.label + this.punctuation;
+    prefix: 'default',
+    async execute(this: Defaults & Overrides, value: string) {
+        return this.prefix + value + this.suffix;
     },
 };
 
-const command = useCommand<Punctuation>(definition, { punctuation: '!' });
-await command.execute(); // Ready!
+const command = useCommand<Overrides>(definition, {
+    prefix: 'custom-',
+    suffix: '!',
+});
+
+await command.execute('value'); // custom-value!
 ```
+
+The `execute` and `canExecute` keys are the exception to normal merging: values for those keys in the second argument are ignored, so they cannot replace the command object's methods.
 
 ## Common mistakes
 
@@ -289,6 +291,6 @@ This differs from the object form of `useCommand`: its second property argument 
 
 ## Related documentation
 
-Use [choosing a pattern](../guides/choosing-a-pattern.md) to compare Command with Chain of Responsibility and Invoker. Start with [getting started](../guides/getting-started.md) for a smaller function-command example.
+Use [choosing a pattern](../guides/choosing-a-pattern.md) when it is not yet clear whether the operation needs a Command, a Chain, or an Invoker. Start with [getting started](../guides/getting-started.md) for a shorter workflow built from function commands.
 
-Read [Chain of Responsibility](./chain-of-responsibility.md) for ordered pipelines, or [composing patterns](../guides/composing-patterns.md) when a Command and a Chain need to share one workflow.
+Read [Chain of Responsibility](./chain-of-responsibility.md) when operations must run in order and share context. Continue with [composing patterns](../guides/composing-patterns.md) after the Composition preview when a Command must join a larger workflow or several workflows must run through an Invoker.
