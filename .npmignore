@@ -8,3 +8,6 @@ rollup.config.mjs
 .husky
 coverage/
 .github/
+/docs/
+/scripts/
+/AGENTS.md
