@@ -13,9 +13,23 @@ exports:
 
 ## Overview
 
-Invoker creates a queue of Commands and owns how that workload is executed. The commands still define the individual operations; the Invoker decides how many may run at once, whether a failed attempt should be retried, how long an attempt may run, and how the workload result settles.
+An Invoker queues Commands and starts them together or one at a time through one execution boundary.
 
-The public execution method is `parallel()`. It can start the whole queue together, cap the number of active commands, or run one command at a time with `concurrent: 1`. Task records make the same execution observable without moving status or result state into the commands themselves.
+```typescript
+import { Invoker, useCommand } from '@webquarx/design-patterns';
+
+const loadProfile = useCommand(async () => 'profile');
+const loadSettings = useCommand(async () => 'settings');
+
+const results = await new Invoker([
+    loadProfile,
+    loadSettings,
+]).parallel();
+
+console.log(results); // ['profile', 'settings']
+```
+
+The Commands keep ownership of their individual operations; the Invoker gives the workload one place to start and one ordered result to await.
 
 ## When to use
 
@@ -31,7 +45,7 @@ Do not use an Invoker to express an ordered pipeline in which each step controls
 
 ## Quick start
 
-Wrap each operation as a Command, pass the commands to `Invoker`, and use `limit` before starting the workload. This example allows no more than two requests to be active at once while preserving the input order in the returned array.
+Once independent operations share an Invoker, add a concurrency cap when starting all of them at once would overwhelm a service. This workload allows no more than two requests to be active at the same time.
 
 ```typescript
 import { Invoker, useCommand } from '@webquarx/design-patterns';
@@ -48,7 +62,9 @@ const users = await new Invoker(commands)
     .parallel();
 ```
 
-The constructor also accepts one Command or an array that mixes Command subclasses with commands created by `useCommand`.
+The first two requests start immediately. Whichever finishes first opens the next available slot for the next queued request. Completion order may differ, but the default result array still follows the original `userIds` order.
+
+The constructor also accepts one Command or an array that mixes Command subclasses with Commands created by `useCommand`.
 
 ```typescript
 import { Command, Invoker, useCommand } from '@webquarx/design-patterns';
@@ -79,56 +95,104 @@ The Invoker pattern directly uses these public exports:
 | `ICreateCommandFunc` | Public TypeScript shape for the mapping callback used by the two-argument constructor. |
 | `TTaskLimits` | Public TypeScript shape for `concurrent`, `retries`, and `timeout` limits. |
 
-`limit(limits)` stores workload-wide defaults and returns the same Invoker, so it can be chained. `strategy(strategy)` selects result and continuation behavior and also returns the same Invoker. `parallel(...args)` begins execution and forwards every argument to each Command's `canExecute` and `execute` methods.
+`limit(limits)` stores workload-wide defaults, and `strategy(strategy)` selects result and continuation behavior. Both return the same Invoker for fluent setup. `parallel(...args)` begins execution. The read-only `tasks` property exposes the task records created by the constructor.
 
 The available workload limits are:
 
 | Limit | Meaning |
 |---|---|
-| `concurrent` | Maximum number of active commands. When omitted, every queued command may start without waiting for another to finish. |
-| `retries` | A number of total attempts, or an asynchronous decision callback run after a failed attempt. The effective Invoker default is one total attempt. |
-| `timeout` | Maximum milliseconds for one command attempt. It is omitted by default. |
-
-A retries callback receives the Command, the number of the failed attempt starting at `1`, the caught error, and the arguments passed to `parallel`. Return `true` to make another attempt or `false` to keep the current failure.
-
-```typescript
-import { Invoker } from '@webquarx/design-patterns';
-
-const invoker = new Invoker(commands).limit({
-    retries: async (command, attempt, error, requestId: string) => {
-        console.warn({ command, attempt, error, requestId });
-        return attempt < 3;
-    },
-});
-
-await invoker.parallel('request-42');
-```
+| `concurrent` | Maximum number of active Commands. When omitted, every queued Command may start without waiting for another to finish. |
+| `retries` | A number of total attempts, or an asynchronous decision callback after a failed attempt. The effective Invoker default is one total attempt. |
+| `timeout` | Maximum milliseconds for one Command attempt. It is omitted by default. |
 
 Task fields and per-task overrides are described in [Invoker tasks](../reference/invoker-tasks.md). The built-in `all`, `allSettled`, `any`, and `race` choices are described in [execution strategies](../reference/execution-strategies.md).
 
 ## Behavior
 
-Calling `parallel()` starts commands in queue order. Without a concurrency limit, all of them may start before any one completes. With `concurrent: 2`, a completed task opens one slot for the next queued task. With `concurrent: 1`, each command finishes before the next starts, which provides sequential execution without a separate `sequential()` method.
+### Queue and concurrency
 
-The default `all` strategy behaves like `Promise.all` for successful value-producing commands: it resolves values in task order after every task succeeds. The selected strategy may instead keep running after errors, stop after the first success, or settle from the first completed task. See [execution strategies](../reference/execution-strategies.md) for the exact array, scalar, and rejection shapes.
+Calling `parallel()` starts Commands in queue order. Without a concurrency limit, all of them may start before any one completes. With `concurrent: 2`, a completed task opens one slot for the next queued task. With `concurrent: 1`, each Command finishes before the next starts, which provides sequential execution without a separate `sequential()` method.
 
-Execution limits apply across the workload, but a task may override its own retries or timeout. Numeric retries count total attempts, not additional retries after the first call. For example, `limit({ retries: 3 })` allows a failing command to run at most three times before its task is rejected.
+### Ordered default results
+
+Finishing first does not move a value earlier in the default result array. When every task succeeds, the default `all` strategy waits for the workload and resolves values in task order; it rejects on the first failure. Without a concurrency limit, that behavior is equivalent to `Promise.all` over the Commands. A different strategy may keep running after failures, stop after the first success, or settle from the first completed task; see [execution strategies](../reference/execution-strategies.md) for the exact array, scalar, and rejection shapes.
+
+### Numeric retries
+
+Use a numeric retry limit when a transient failure should repeat the same Command without putting a retry loop inside it.
 
 ```typescript
-const values = await new Invoker(commands)
+import { Invoker, useCommand } from '@webquarx/design-patterns';
+
+let attempts = 0;
+const save = useCommand(async () => {
+    attempts += 1;
+    if (attempts < 3) throw new Error('try again');
+    return 'saved';
+});
+
+const values = await new Invoker(save)
+    .limit({ retries: 3 })
+    .parallel();
+
+console.log(values); // ['saved']
+```
+
+Here `retries: 3` means three total attempts, not the first attempt plus three more. Invoker-wide limits apply to the workload, but a task record may override its own retries or timeout.
+
+### Timeout per attempt
+
+A timeout limits one attempt, not the complete retry sequence. Building on the Command above, the following policy gives each of its possible three attempts 100 milliseconds.
+
+```typescript
+const values = await new Invoker(save)
     .limit({ retries: 3, timeout: 100 })
     .parallel();
 ```
 
-Here every failed or timed-out Command may make at most three attempts, and each attempt has a 100 millisecond limit.
+If an attempt reaches the timeout, it produces an `Operation Timeout` failure that goes through the normal retry policy. Another attempt may start until the total-attempt limit is exhausted or one succeeds. Observable timeout and cancellation records are detailed in [operation errors](../reference/operation-errors.md).
 
-Timeout and retries compose per attempt. If an attempt reaches its timeout, that timeout failure is passed through the normal retry policy; another attempt may start until the retry count is exhausted or one succeeds. The observable timeout and cancellation records are detailed in [operation errors](../reference/operation-errors.md).
+### Awaited guards
 
-Before running a Command body, the Invoker checks and awaits its `canExecute` guard. A false guard produces a successful task whose value is `undefined`. Every argument passed to `parallel(...args)` is forwarded to both the guard and the body.
+Before running a Command body, the Invoker checks and awaits its `canExecute` guard. A guard that resolves to `false` produces a successful task whose value is `undefined`; it does not reject the workload.
+
+### Forwarded arguments
+
+Every argument passed to `parallel(...args)` is forwarded to each Command's `canExecute` and `execute` methods. If a failed Command uses a retry callback, that callback receives the same arguments after its command, attempt, and error parameters.
+
+## Composition
+
+An Invoker can schedule a complete workflow without taking ownership of the order inside that workflow:
+
+- **Chain of Responsibility + Command + Invoker:** Expose each ordered Chain as a Command so one Invoker can start independent workflows in parallel and collect one result per workflow.
+
+```typescript
+import { Invoker, useChain, useCommand } from '@webquarx/design-patterns';
+
+const prepare = useCommand(useChain([
+    (next, id: string) => next(`${id}:validated`),
+    (next, id: string) => next(`${id}:prepared`),
+]));
+const archive = useCommand(useChain([
+    (next, id: string) => next(`${id}:loaded`),
+    (next, id: string) => next(`${id}:archived`),
+]));
+
+const results = await new Invoker([prepare, archive])
+    .parallel('order-42');
+console.log(results);
+// ['order-42:validated:prepared', 'order-42:loaded:archived']
+```
+
+Each Chain still owns its internal step order. The Command boundary makes each workflow executable, and the Invoker starts both workflows together while returning their results in task order.
+
+[Continue with composing patterns](../guides/composing-patterns.md) for the full workflow and guidance on which pattern should own operation definition, step order, and execution policy.
 
 ## Advanced usage
 
-When the source data is not already made of Commands, pass an array and a mapping function. The mapper may return either a Command or a task with its own limits and key.
+### Map source data into Commands
+
+When source data is not already made of Commands, pass an array and a mapping function. The mapper may return either a Command or a task with its own limits and key.
 
 ```typescript
 import { Invoker, useCommand } from '@webquarx/design-patterns';
@@ -152,24 +216,47 @@ const ids = await invoker
     .parallel(); // ['a', 'b', 'c']
 ```
 
+### Decide retries from the failure
+
+Use a retry callback when the error or execution arguments should determine whether another attempt is appropriate. The asynchronous callback runs after a failed attempt and returns `true` to try again or `false` to keep that failure.
+
+```typescript
+import { Invoker, useCommand } from '@webquarx/design-patterns';
+
+const loadJob = useCommand(async (requestId: string) => {
+    const response = await fetch(`/api/jobs/${requestId}`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+});
+
+const jobs = await new Invoker(loadJob).limit({
+    retries: async (command, attempt, error, requestId: string) => {
+        console.warn({ command, attempt, error, requestId });
+        return attempt < 3;
+    },
+}).parallel('request-42');
+```
+
+The first callback receives `attempt === 1`. In this example, a third failed attempt returns `false`, so the task rejects with that failure instead of starting a fourth attempt.
+
+### Empty workloads
+
 An empty Invoker resolves to an empty array. This makes a dynamically built workload safe to execute without a separate empty-list branch.
 
 ## Common mistakes
 
-Do not look for a `sequential()` method. There is no such public API. Use `.limit({ concurrent: 1 }).parallel()` when commands must start one at a time.
+Do not look for a `sequential()` method. There is no such public API. Use `.limit({ concurrent: 1 }).parallel()` when Commands must start one at a time.
 
-Do not read numeric `retries` as "retries after the first attempt." The number is the total attempt limit. A value of `3` means the command can run three times in all.
+Do not read numeric `retries` as "retries after the first attempt." The number is the total attempt limit. A value of `3` means the Command can run three times in all.
 
 Do not assume timeout or strategy cancellation stops an already-started Promise. The task record may be rejected while the underlying operation continues. Retrying a timed-out side effect can therefore overlap with the earlier attempt; use retry only when the operation is idempotent or has its own cancellation mechanism.
 
-Do not pass arbitrary functions as workload items. Convert each operation to a Command with `useCommand`, or use the mapping constructor to do that conversion consistently.
+Invoker workload items must be Commands or task records. Do not pass arbitrary functions directly; adapt each operation with `useCommand`, or use the mapping constructor to do that conversion consistently.
 
 ## Related documentation
 
-- [Getting started](../guides/getting-started.md)
-- [Choosing a pattern](../guides/choosing-a-pattern.md)
-- [Composing patterns](../guides/composing-patterns.md)
-- [Command](./command.md)
-- [Invoker tasks](../reference/invoker-tasks.md)
-- [Execution strategies](../reference/execution-strategies.md)
-- [Operation errors](../reference/operation-errors.md)
+Use [Invoker tasks](../reference/invoker-tasks.md) next when you need stable keys, live statuses, results, or per-task limit overrides.
+
+Continue to [execution strategies](../reference/execution-strategies.md) when the default ordered, fail-fast result is not the settlement behavior your workload needs. Read [operation errors](../reference/operation-errors.md) before presenting timeout or cancellation details to callers.
+
+For the broader decision boundary, compare [Command](./command.md), [Chain of Responsibility](./chain-of-responsibility.md), and Invoker in [choosing a pattern](../guides/choosing-a-pattern.md). [Getting started](../guides/getting-started.md) provides a shorter end-to-end introduction.
