@@ -12,6 +12,13 @@ exports: [useCommand]
 
 Represent an operation.
 
+```ts
+const command = useCommand(() => 'done');
+await command.execute(); // 'done'
+```
+
+The caller can execute the represented work when it is needed.
+
 ## When to use
 
 Use it for executable work.
@@ -33,6 +40,17 @@ Use `useCommand`.
 ## Behavior
 
 Execution receives arguments.
+
+## Composition
+
+- Combine Command with Chain of Responsibility to guard one step in a workflow.
+
+```ts
+const guarded = useCommand(() => 'accepted');
+const chain = useChain([guarded]);
+```
+
+Read [Composing patterns](../guides/composing-patterns.md).
 
 ## Advanced usage
 

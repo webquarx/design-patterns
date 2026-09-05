@@ -32,6 +32,11 @@ const REQUIRED_FILES = [
 ];
 const FRONTMATTER_KEYS = new Set(['title', 'description', 'type', 'order', 'exports']);
 const REQUIRED_FRONTMATTER_KEYS = ['title', 'description', 'type', 'order'];
+const REQUIRED_COMPOSITION_FILES = new Set([
+    'docs/patterns/chain-of-responsibility.md',
+    'docs/patterns/command.md',
+    'docs/patterns/invoker.md',
+]);
 const TEMPLATES = {
     guide: ['Goal', 'Prerequisites', 'Workflow', 'Examples', 'Common mistakes', 'Next steps'],
     pattern: [
@@ -313,7 +318,239 @@ function validSectionSequences(type) {
     }, [[]]);
 }
 
-function validateHeadings(file, tree, metadata, expectedType, diagnostics) {
+function extractRootSections(tree) {
+    const sections = [];
+    tree.children.forEach((node, index) => {
+        if (node.type !== 'heading' || node.depth !== 2) {
+            return;
+        }
+        const nextSectionIndex = tree.children.findIndex(
+            (candidate, candidateIndex) => candidateIndex > index
+                && candidate.type === 'heading'
+                && candidate.depth === 2,
+        );
+        sections.push({
+            node,
+            text: toString(node).trim(),
+            children: tree.children.slice(
+                index + 1,
+                nextSectionIndex >= 0 ? nextSectionIndex : tree.children.length,
+            ),
+        });
+    });
+    return sections;
+}
+
+function visibleCodeNodes(section) {
+    const codeNodes = [];
+    section.children.forEach((child) => {
+        visit(child, (node) => {
+            if (node.type === 'footnoteDefinition') {
+                return SKIP;
+            }
+            if (node.type === 'code') {
+                codeNodes.push(node);
+            }
+            return undefined;
+        });
+    });
+    return codeNodes;
+}
+
+function isFencedCode(source, node) {
+    if (!node.position) {
+        return false;
+    }
+    return /^(?:`{3,}|~{3,})/u.test(source.slice(node.position.start.offset));
+}
+
+function validatePatternOverview(file, source, sections, diagnostics) {
+    const overview = sections.find(({ text }) => text === 'Overview');
+    if (!overview) {
+        return;
+    }
+    const codeNodes = visibleCodeNodes(overview);
+    if (codeNodes.length !== 1) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            codeNodes[1] || overview.node,
+            'pattern-overview',
+            'Overview must contain exactly one visible code preview',
+        );
+        return;
+    }
+
+    const [preview] = codeNodes;
+    if (!isFencedCode(source, preview) || !preview.lang) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            preview,
+            'pattern-overview',
+            'Overview preview must be fenced and language-tagged',
+        );
+    }
+    const nonblankLines = preview.value
+        .split(/\r?\n/u)
+        .filter((line) => line.trim() !== '')
+        .length;
+    if (nonblankLines > 12) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            preview,
+            'pattern-overview',
+            'Overview preview must contain at most 12 nonblank code lines',
+        );
+    }
+}
+
+function visibleRootChildren(section) {
+    return section.children.filter(
+        (node) => node.type !== 'definition' && node.type !== 'footnoteDefinition',
+    );
+}
+
+function hasNestedList(list) {
+    let found = false;
+    list.children.forEach((item) => {
+        visit(item, 'list', () => {
+            found = true;
+            return SKIP;
+        });
+    });
+    return found;
+}
+
+function resolvesToComposingGuide(root, absolutePath, url) {
+    if (typeof url !== 'string'
+        || url.includes('?')
+        || url.includes('#')
+        || hasExternalUrlSyntax(url)) {
+        return false;
+    }
+    const decoded = safelyDecode(url);
+    if (decoded.error || path.isAbsolute(decoded.value)) {
+        return false;
+    }
+    return path.resolve(path.dirname(absolutePath), decoded.value)
+        === path.resolve(root, 'docs/guides/composing-patterns.md');
+}
+
+function validatePatternComposition(
+    root,
+    absolutePath,
+    file,
+    source,
+    sections,
+    diagnostics,
+) {
+    const composition = sections.find(({ text }) => text === 'Composition');
+    if (!composition) {
+        if (REQUIRED_COMPOSITION_FILES.has(file)) {
+            const behavior = sections.find(({ text }) => text === 'Behavior');
+            addDiagnostic(
+                diagnostics,
+                file,
+                behavior?.node || { line: 1, column: 1 },
+                'pattern-composition',
+                'Composition is required for this initial Pattern page',
+            );
+        }
+        return;
+    }
+
+    const directLists = composition.children.filter(({ type }) => type === 'list');
+    const [list] = directLists;
+    if (directLists.length !== 1 || list.ordered) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            directLists[1] || list || composition.node,
+            'pattern-composition',
+            'Composition must contain exactly one direct-root unordered list',
+        );
+    }
+    if (list && (list.children.length < 1 || list.children.length > 3)) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            list,
+            'pattern-composition',
+            'Composition list must contain one to three top-level items',
+        );
+    }
+    if (list && list.children.some((item) => item.children.length === 0)) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            list,
+            'pattern-composition',
+            'Composition list items must not be empty',
+        );
+    }
+    if (list && hasNestedList(list)) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            list,
+            'pattern-composition',
+            'Composition list must be flat without nested child lists',
+        );
+    }
+
+    const codeNodes = visibleCodeNodes(composition);
+    if (codeNodes.length !== 1) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            codeNodes[1] || composition.node,
+            'pattern-composition',
+            'Composition must contain exactly one visible code preview',
+        );
+    } else {
+        const [preview] = codeNodes;
+        if (!isFencedCode(source, preview) || !preview.lang) {
+            addDiagnostic(
+                diagnostics,
+                file,
+                preview,
+                'pattern-composition',
+                'Composition preview must be fenced and language-tagged',
+            );
+        }
+        if (list?.position && preview.position
+            && preview.position.start.offset <= list.position.end.offset) {
+            addDiagnostic(
+                diagnostics,
+                file,
+                preview,
+                'pattern-composition',
+                'Composition preview must appear after the list',
+            );
+        }
+    }
+
+    const visibleChildren = visibleRootChildren(composition);
+    const finalBlock = visibleChildren.at(-1);
+    const hasGuideLink = finalBlock?.type === 'paragraph'
+        && finalBlock.children.some(
+            (node) => node.type === 'link'
+                && resolvesToComposingGuide(root, absolutePath, node.url),
+        );
+    if (!hasGuideLink) {
+        addDiagnostic(
+            diagnostics,
+            file,
+            finalBlock || composition.node,
+            'pattern-composition',
+            'Composition final visible block must be a paragraph with a direct composing-guide link',
+        );
+    }
+}
+
+function validateHeadings(file, tree, sections, metadata, expectedType, diagnostics) {
     const headings = [];
     visit(tree, (node) => {
         if (node.type === 'footnoteDefinition') {
@@ -333,7 +570,9 @@ function validateHeadings(file, tree, metadata, expectedType, diagnostics) {
 
     const template = TEMPLATES[expectedType];
     if (template) {
-        const h2s = headings.filter(({ node }) => node.depth === 2);
+        const h2s = expectedType === 'pattern'
+            ? sections
+            : headings.filter(({ node }) => node.depth === 2);
         const actual = h2s.map(({ text }) => text);
         const allowed = new Set(template.map((section) => (
             typeof section === 'string' ? section : section.optional
@@ -484,7 +723,26 @@ async function indexPage(root, absolutePath, diagnostics) {
     if (typeof metadata.type === 'string' && metadata.type !== expectedType) {
         addDiagnostic(diagnostics, file, { line: 1, column: 1 }, 'document-type', `type must be "${expectedType}" for ${directory}`);
     }
-    const headings = validateHeadings(file, tree, metadata, expectedType, diagnostics);
+    const sections = extractRootSections(tree);
+    const headings = validateHeadings(
+        file,
+        tree,
+        sections,
+        metadata,
+        expectedType,
+        diagnostics,
+    );
+    if (expectedType === 'pattern') {
+        validatePatternOverview(file, source, sections, diagnostics);
+        validatePatternComposition(
+            root,
+            absolutePath,
+            file,
+            source,
+            sections,
+            diagnostics,
+        );
+    }
     validatePortability(file, source, tree, diagnostics);
     return {
         absolutePath,

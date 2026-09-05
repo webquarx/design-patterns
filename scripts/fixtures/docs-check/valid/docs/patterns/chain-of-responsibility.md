@@ -13,6 +13,13 @@ exports:
 
 Pass context through steps.
 
+```ts
+const chain = useChain([(value) => value + 1]);
+await chain.execute(1); // 2
+```
+
+Each step can continue the same workflow with its result.
+
 ## When to use
 
 Use it for conditional pipelines.
@@ -35,7 +42,14 @@ Steps run in order.
 
 ## Composition
 
-Compose with [Command](command.md).
+- Combine Chain of Responsibility with [Command](command.md) to reuse guarded operations as steps.
+
+```ts
+const command = useCommand(() => 'accepted');
+const chain = useChain([command]);
+```
+
+Read [Composing patterns](../guides/composing-patterns.md).
 
 ## Common mistakes
 
