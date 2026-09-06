@@ -108,6 +108,8 @@ If present, `Edge cases` must occur between `Examples` and `Related documentatio
 
 The Pattern template defines where information belongs, but the page must also teach the pattern from its smallest useful form to its more demanding applications. Follow this progression: first-success preview, decision boundary, primary benefit, core features, composition preview, and advanced details.
 
+Write for a developer who understands basic TypeScript and Promises but does not already know the pattern's GoF roles or this package's API. In `Overview` and the first `Quick start` step, define any unavoidable pattern term when it first appears instead of relying on prior design-pattern knowledge.
+
 - `Overview` begins with a plain-language definition and includes exactly one fenced code preview. The preview shows the smallest recognizable successful use of the pattern and an observable result in no more than 12 non-blank code lines. Keep optional configuration, secondary features, composition, and caveats out of this example. After the preview, end the section with one short paragraph explaining the value that the result demonstrates.
 - `When to use` and `When not to use` establish the decision boundary without teaching the API again.
 - `Quick start` continues from the preview instead of repeating it. Lead the reader to the pattern's primary practical benefit. When the library removes ordinary boilerplate, show the ordinary form immediately before the simpler library form so the benefit is visible rather than merely claimed.
@@ -145,7 +147,7 @@ Use `#fragment` for a heading on the same page. For another canonical page, appe
 
 External `https://` links are allowed when they provide primary supporting material. Do not substitute a website route for a repository-relative canonical link.
 
-The README is the graph root and follows a separate link rule during this migration: its links to canonical pages use absolute same-repository GitHub URLs pinned to the `main` path. It must link directly to every Guide and Pattern page. Each Reference page must have a direct inbound link from at least one relevant Guide or Pattern page, and every canonical page must be reachable from the README through those links.
+The README is the graph root and follows a separate link rule during this migration. In the repository, its links to canonical pages use absolute same-repository GitHub URLs pinned to the `main` path. Before publishing a package, the release workflow must make those links in the packaged README point to that package version's Git release tag and verify that no canonical-page link still targets `main`. The README must link directly to every Guide and Pattern page. Each Reference page must have a direct inbound link from at least one relevant Guide or Pattern page, and every canonical page must be reachable from the README through those links.
 
 ## Public API examples
 
@@ -172,7 +174,7 @@ Detailed construction variants, operational reference material, edge cases, and 
 
 ## Editorial style
 
-Keep the current README's useful cadence: introduce the problem, show a nearby example, then explain the resulting behavior or warning. Improve grammar and technical accuracy without turning the prose into a generic reference catalog.
+Use the immutable pre-migration README baseline identified in `docs/migration/readme-coverage.md` as the source for the documentation's human cadence: introduce the problem, show a nearby example, then explain the resulting behavior or warning. Treat `docs/patterns/command.md` as the living example of how that cadence supports the Pattern teaching sequence. Improve grammar and technical accuracy without turning the prose into a generic reference catalog.
 
 - Explain why a reader needs a pattern or feature before listing its API.
 - Prefer concrete behavior over promotional claims. State what starts, waits, resolves, rejects, retries, or changes.
@@ -227,6 +229,7 @@ Before review, confirm all of the following:
 - Canonical links are exact-case relative `.md` paths with valid anchors and do not escape the repository.
 - Examples import from the package root and representative behavior has been checked against source and tests.
 - Pattern prose follows the teaching sequence: one successful Overview preview within the 12-line budget, primary benefit in Quick start, core features in Behavior, a structurally complete composition preview when present, and genuinely advanced details only in Advanced usage.
+- After reading `Overview` and the first `Quick start` step, a developer new to the pattern can state the problem it solves, the observable result, and its primary practical benefit without reading `API` or `Behavior`.
 - Each initial Pattern page includes Composition; every Composition uses a flat one-to-three-item list, one focused fenced preview after it, and a final direct link to `docs/guides/composing-patterns.md`.
 - Editorial review confirms the Overview definition and result, practical benefit, Composition names and payoffs, feature order, and natural prose rather than relying on validator keywords.
 - Prose explains the problem before the API, keeps examples near explanations, and states mistakes as cause plus correction.
