@@ -5,5 +5,6 @@ module.exports = {
 
     collectCoverage: true,
     coverageDirectory: 'coverage',
+    coveragePathIgnorePatterns: ['/node_modules/', '/scripts/'],
     coverageProvider: 'v8',
 };
