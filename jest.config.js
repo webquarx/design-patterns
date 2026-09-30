@@ -6,5 +6,6 @@ module.exports = {
     collectCoverage: true,
     coverageDirectory: 'coverage',
     coveragePathIgnorePatterns: ['/node_modules/', '/scripts/'],
-    coverageProvider: 'v8',
+    // Node 22 v8 coverage drops hits on executed lines; Coveralls averages those misses with branches.
+    coverageProvider: 'babel',
 };
