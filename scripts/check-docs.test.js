@@ -55,6 +55,82 @@ describe('documentation validator', () => {
         expect(hashTree(root)).toBe(before);
     });
 
+    test.each([
+        ['guide', 'docs/guides/getting-started.md', 'Getting started', 'Goal'],
+        ['reference', 'docs/reference/invoker-tasks.md', 'Invoker tasks', 'Overview'],
+        ['pattern', 'docs/patterns/command.md', 'Command', 'Overview'],
+    ])('requires root structural headings in a %s', (name, file, title, section) => {
+        const root = createFixture();
+        roots.push(root);
+        ['> ', '- '].forEach((prefix) => {
+            [1, 2].forEach((depth) => {
+                const heading = depth === 1 ? `# ${title}` : `## ${section}`;
+                const original = read(root, file);
+                replace(root, file, `\n${heading}\n`, `\n${prefix}${heading}\n`);
+                const result = runValidator(root);
+                expect(result.status).toBe(1);
+                expect(outputOf(result)).toContain(depth === 1 ? '[h1]' : '[sections]');
+                write(root, file, original);
+            });
+        });
+    });
+
+    test.each([
+        ['thematic breaks', '\n---\n\nExample: explanation\n\n---\n'],
+        ['setext sections', null],
+    ])('accepts ordinary Markdown %s', (name, addition) => {
+        const root = createFixture();
+        roots.push(root);
+        const file = 'docs/guides/getting-started.md';
+        if (addition) {
+            write(root, file, read(root, file) + addition);
+        } else {
+            replace(root, file, '## Goal', 'Goal\n---');
+            replace(root, file, '## Examples', 'Examples\n---');
+        }
+        const result = runValidator(root);
+        expect(outputOf(result)).toBe('');
+        expect(result.status).toBe(0);
+    });
+
+    test.each([
+        'extra: block',
+        'title: [',
+        'title: Duplicate\n',
+        '\ntitle: Duplicate\n',
+        'description: Duplicate\n\norder: 2\n',
+        'type: guide\n\nexports: [useCommand]\n',
+        'title: [\n',
+    ])('rejects duplicate frontmatter %s', (body) => {
+        const root = createFixture();
+        roots.push(root);
+        const file = 'docs/guides/getting-started.md';
+        write(root, file, `${read(root, file)}\n---\n${body}\n---\n`);
+        const result = runValidator(root);
+        expect(result.status).toBe(1);
+        expect(outputOf(result)).toContain('[frontmatter]');
+    });
+
+    test.each([
+        ['repeat-heading', 0],
+        ['repeat-heading-1', 0],
+        ['caf%C3%A9', 0],
+        ['removed-setup', 1],
+    ])('checks README fragment %s', (fragment, status) => {
+        const root = createFixture();
+        roots.push(root);
+        write(root, 'README.md', `${read(root, 'README.md')}\n## Repeat *heading*\n\n## Repeat heading\n\n## Café\n`);
+        const file = 'docs/guides/getting-started.md';
+        write(root, file, `${read(root, file)}\n[Package](../../README.md#${fragment}).\n`);
+        const result = runValidator(root);
+        expect(result.status).toBe(status);
+        if (status) {
+            expect(outputOf(result)).toContain('[link-fragment]');
+        } else {
+            expect(outputOf(result)).toBe('');
+        }
+    });
+
     test('uses the repository root by default, independent of the caller working directory', () => {
         const emptyWorkingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'docs-check-cwd-'));
         roots.push(emptyWorkingDirectory);

@@ -165,8 +165,8 @@ type PublishContext = {
 };
 
 class PublishCommand extends Command {
-    canExecute(context: PublishContext): boolean {
-        return context.approved;
+    canExecute(context?: PublishContext): boolean {
+        return context?.approved ?? false;
     }
 
     async execute(context: PublishContext): Promise<string> {
@@ -175,11 +175,15 @@ class PublishCommand extends Command {
 }
 ```
 
+The context parameter is optional because the base `Command.canExecute()` declaration takes no arguments. This keeps the override compatible with the base class; without a context, this guard returns `false`. Chain and Invoker adapters still forward the execution arguments to the guard.
+
 Calling `command.execute(...)` directly does not call `canExecute(...)`. The guard is consulted by the adapters that run a Command inside a [Chain](./chain-of-responsibility.md) or an [Invoker](./invoker.md), and those adapters await asynchronous guards. If application code invokes a guarded command directly, it must check and await the guard itself.
 
 ### Supply `execute` and `canExecute` together
 
 The object form of `useCommand` keeps the operation and its guard adjacent. Both methods may be asynchronous.
+
+The function and object overloads of `useCommand` infer a `Command<T>` whose declared `canExecute()` takes no arguments, even when the supplied guard expects them. Annotate the result as the public `ICommand` type when calling the guard directly with execution arguments. Its optional `canExecute(...)` signature accepts those arguments; check that the guard exists and await its result, as below.
 
 ```typescript
 import { type ICommand, useCommand } from '@webquarx/design-patterns';

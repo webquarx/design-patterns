@@ -136,19 +136,26 @@ async function discoverMarkdown(directory) {
 
 function yamlBlockRanges(source, tree) {
     const lines = source.split(/\r?\n/u);
-    const codeLines = new Set();
-    visit(tree, 'code', (node) => {
-        if (node.position) {
-            const { start, end } = node.position;
-            const { line: startLine } = start;
-            const { line: endLine } = end;
-            for (let line = startLine; line <= endLine; line += 1) {
-                codeLines.add(line);
-            }
-        }
-    });
+    // Tight YAML-shaped blocks end in a setext underline in the Markdown AST.
+    // Blank lines can instead leave both YAML delimiters as thematic breaks;
+    // recognize those blocks by their actual frontmatter mapping keys.
+    const thematicBreaks = new Set(tree.children
+        .filter((node) => node.type === 'thematicBreak')
+        .map((node) => node.position.start.line - 1));
+    const openings = new Set(tree.children
+        .filter((node, index) => node.type === 'yaml'
+            || (node.type === 'thematicBreak'
+                && tree.children[index + 1]?.position.start.line === node.position.end.line + 1))
+        .map((node) => node.position.start.line - 1));
+    const closings = new Set(tree.children
+        .filter((node) => node.type === 'yaml'
+            || (node.type === 'heading' && node.depth === 2
+                && node.position.end.line > node.position.start.line))
+        .map((node) => node.position.end.line - 1));
     const delimiters = lines
-        .map((line, index) => (/^---[ \t]*$/u.test(line) && !codeLines.has(index + 1) ? index : -1))
+        .map((line, index) => (/^---[ \t]*$/u.test(line)
+            && (openings.has(index) || closings.has(index) || thematicBreaks.has(index))
+            ? index : -1))
         .filter((index) => index >= 0);
     const ranges = [];
     let delimiterIndex = 0;
@@ -164,7 +171,14 @@ function yamlBlockRanges(source, tree) {
             const looksLikeYaml = start === 0
                 || isMap(candidate.contents)
                 || candidate.errors.length > 0;
-            if (looksLikeYaml) {
+            const hasMetadata = isMap(candidate.contents)
+                && candidate.contents.items.some(({ key }) => (
+                    isScalar(key) && FRONTMATTER_KEYS.has(key.value)
+                ));
+            const metadataBlock = hasMetadata && thematicBreaks.has(start)
+                && (thematicBreaks.has(end) || closings.has(end));
+            if ((looksLikeYaml && openings.has(start) && closings.has(end))
+                || metadataBlock) {
                 ranges.push({ startLine: start + 1, endLine: end + 1, value });
                 delimiterIndex = endIndex + 1;
                 found = true;
@@ -357,7 +371,7 @@ function validateHeadings(file, tree, sections, metadata, expectedType, diagnost
         }
         return undefined;
     });
-    const h1s = headings.filter(({ node }) => node.depth === 1);
+    const h1s = headings.filter(({ node }) => node.depth === 1 && tree.children.includes(node));
     if (h1s.length !== 1) {
         addDiagnostic(diagnostics, file, h1s[1]?.node || h1s[0]?.node || tree, 'h1', 'document must contain exactly one H1');
     } else if (typeof metadata.title === 'string' && h1s[0].text !== metadata.title.trim()) {
@@ -366,9 +380,7 @@ function validateHeadings(file, tree, sections, metadata, expectedType, diagnost
 
     const template = TEMPLATES[expectedType];
     if (template) {
-        const h2s = expectedType === 'pattern'
-            ? sections
-            : headings.filter(({ node }) => node.depth === 2);
+        const h2s = sections;
         const actual = h2s.map(({ text }) => text);
         const allowed = new Set(template.map((section) => (
             typeof section === 'string' ? section : section.optional
@@ -697,6 +709,15 @@ async function readReadmeGraph(root, pagesByFile, diagnostics) {
         return { directTargets: new Set(), githubRepository: null };
     }
     const tree = markdownParser.parse(source);
+    const readmeHeadings = [];
+    visit(tree, 'heading', (node) => {
+        readmeHeadings.push({ text: toString(node).trim() });
+    });
+    pagesByFile.set('README.md', {
+        file: 'README.md',
+        anchors: buildAnchors(readmeHeadings),
+        edges: new Set(),
+    });
     const githubRepository = parseGithubRepository(packageJson);
     const directTargets = new Set();
     extractLinks(tree).forEach(({ url }) => {

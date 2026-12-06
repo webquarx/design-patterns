@@ -91,7 +91,7 @@ invoker.tasks.forEach((task) => console.log(task.key, task.status));
 The first Command inherits both workload defaults. The next two tasks replace retries with a number or callback, and the last task replaces the timeout.
 
 ```typescript
-import { Invoker, useCommand } from '@webquarx/design-patterns';
+import { ICommand, Invoker, useCommand } from '@webquarx/design-patterns';
 
 const commands = [
     useCommand(async () => 'uses workload limits'),
@@ -101,7 +101,7 @@ const commands = [
     },
     {
         command: useCommand(async () => 'callback decides'),
-        retries: async (command, attempt, error, requestId: string) => {
+        retries: async (command: ICommand, attempt: number, error: unknown, requestId: string) => {
             console.warn({ command, attempt, error, requestId });
             return attempt < 3;
         },

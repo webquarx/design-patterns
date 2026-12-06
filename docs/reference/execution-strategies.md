@@ -39,7 +39,7 @@ A custom strategy is a function called with each newly settled task. It returns 
 | `successful` | Resolve with the first successful scalar value. |
 | `aggregateSuccessful` | Resolve with an array of successful values. |
 
-These strings are accepted by the structural strategy callback. The library's internal strategy result types and enums are not package-root exports.
+These are runtime settlement modes. TypeScript requires an internal string enum for `settle`, so raw string literals do not satisfy the callback type. The enum is not a package-root export; adapt a built-in strategy's decision to retain its correctly typed settlement value.
 
 ## Behavior
 
@@ -169,20 +169,28 @@ console.log(value); // 10
 
 ### Define a custom strategy
 
-This custom function recreates the continuation and result collection of `allSettled`.
+Use a wrapper when every result should still be collected but each completed task also needs to be reported. Reusing `allSettled` keeps its continuation and settlement policy.
 
 ```typescript
-import { Invoker } from '@webquarx/design-patterns';
+import { allSettled, Invoker, ITask, useCommand } from '@webquarx/design-patterns';
 
-const collectEveryResult = () => ({
-    runNext: true,
-    settle: 'all' as const,
-});
+const reportEveryResult = (task: ITask) => {
+    console.log('Completed:', task.result);
+    return allSettled(task);
+};
 
+const commands = [
+    useCommand(async () => 'ready'),
+    useCommand(async () => { throw new Error('unavailable'); }),
+];
 const results = await new Invoker(commands)
-    .strategy(collectEveryResult)
+    .strategy(reportEveryResult)
     .parallel();
+
+console.log(results); // [{ value: 'ready' }, { error: Error('unavailable') }]
 ```
+
+Each completion is logged, and the workload resolves with both result objects even though one task fails.
 
 ## Edge cases
 
