@@ -15,6 +15,49 @@ const {
     write,
 } = require('./check-docs-test-support');
 
+// Public heading fragments from the immutable pre-migration README.
+const LEGACY_README_FRAGMENTS = [
+    'design-patterns',
+    'description',
+    'chain-of-responsibility',
+    'constructing-a-chain',
+    'using-a-function-instead-of-a-step',
+    'constructing-with-usechain-function',
+    'merging-chains',
+    'merging-with-nesting',
+    'chain-with-a-condition',
+    'using-the-command-as-a-chain-of-responsibility-step',
+    'command',
+    'constructing-a-command',
+    'command-with-a-condition',
+    'constructing-with-usecommand-function',
+    'merging-object-properties-with-usecommand',
+    'using-the-chain-of-responsibility-as-a-command',
+    'invoker',
+    'constructing-an-invoker',
+    'setting-execution-limits',
+    'concurrent',
+    'retries',
+    'timeout',
+    'invoker-tasks',
+    'task-statuses',
+    'task-limits',
+    'task-result',
+    'task-key',
+    'usetask-function',
+    'retrieving-all-tasks',
+    'execution-strategies',
+    'all-strategy',
+    'allsettled-strategy',
+    'any-strategy',
+    'race-strategy',
+    'custom-strategy',
+    'parallel',
+    'errors',
+    'operation-timeout',
+    'operation-canceled',
+];
+
 function parseDiagnostic(line) {
     const match = line.match(/^(.*):(\d+):(\d+) \[([^\]]+)\] (.*)$/u);
     expect(match).not.toBeNull();
@@ -129,6 +172,85 @@ describe('documentation validator', () => {
         } else {
             expect(outputOf(result)).toBe('');
         }
+    });
+
+    test.each([
+        ['live', '<a name="legacy-command"></a>', 0],
+        ['fenced', '```html\n<a name="legacy-command"></a>\n```', 1],
+        ['commented', '<!--\n<a name="legacy-command"></a>\n-->', 1],
+        ['unclosed', '<a name="legacy-command">', 1],
+    ])('checks %s README compatibility anchors', (name, addition, status) => {
+        const root = createFixture();
+        roots.push(root);
+        write(root, 'README.md', `${read(root, 'README.md')}\n${addition}\n`);
+        const file = 'docs/guides/getting-started.md';
+        write(root, file, `${read(root, file)}\n[Legacy Command](../../README.md#legacy-command).\n`);
+
+        const result = runValidator(root);
+
+        expect(result.status).toBe(status);
+        if (status) {
+            expect(outputOf(result)).toContain('[link-fragment]');
+        } else {
+            expect(outputOf(result)).toBe('');
+        }
+    });
+
+    test('keeps every legacy README fragment reachable in the package landing page', () => {
+        const root = createFixture();
+        roots.push(root);
+        const packageReadme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+        write(root, 'README.md', packageReadme.replaceAll(
+            'https://github.com/webquarx/design-patterns/blob/main/',
+            'https://github.com/example/docs-check/blob/main/',
+        ));
+        const links = LEGACY_README_FRAGMENTS
+            .map((fragment) => `[${fragment}](../../README.md#${fragment})`)
+            .join('\n');
+        const file = 'docs/guides/getting-started.md';
+        write(root, file, `${read(root, file)}\n${links}\n`);
+
+        const result = runValidator(root);
+
+        expect(outputOf(result)).toBe('');
+        expect(result.status).toBe(0);
+    });
+
+    test.each([
+        ['docs/reference/invoker-tasks.md', 0, null],
+        ['docs/reference/invoker-tasks.md#definitions', 0, null],
+        ['docs/reference/missing.md', 1, '[readme-links]'],
+        ['docs/reference/invoker-tasks.md#removed', 1, '[link-fragment]'],
+    ])('checks README reference destination %s', (target, status, rule) => {
+        const root = createFixture();
+        roots.push(root);
+        const link = `[Tasks](https://github.com/example/docs-check/blob/main/${target})`;
+        write(root, 'README.md', `${read(root, 'README.md')}\n${link}\n`);
+
+        const result = runValidator(root);
+
+        expect(result.status).toBe(status);
+        if (rule) {
+            expect(outputOf(result)).toContain(rule);
+        } else {
+            expect(outputOf(result)).toBe('');
+        }
+    });
+
+    test.each([
+        'docs/reference/missing.md#removed',
+        './docs/reference/invoker-tasks.md',
+        '/docs/reference/invoker-tasks.md',
+        'docs/../docs/reference/invoker-tasks.md',
+    ])('rejects relative README canonical link %s', (target) => {
+        const root = createFixture();
+        roots.push(root);
+        write(root, 'README.md', `${read(root, 'README.md')}\n[Tasks](${target})\n`);
+
+        const result = runValidator(root);
+
+        expect(result.status).toBe(1);
+        expect(outputOf(result)).toContain('[readme-links]');
     });
 
     test('uses the repository root by default, independent of the caller working directory', () => {

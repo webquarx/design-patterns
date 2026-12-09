@@ -601,7 +601,7 @@ function validateFragment(sourcePage, targetPage, fragment, linkNode, diagnostic
             sourcePage.file,
             linkNode,
             'link-fragment',
-            `fragment "#${fragment}" does not match a heading in ${targetPage.file}`,
+            `fragment "#${fragment}" does not match an anchor in ${targetPage.file}`,
         );
     }
 }
@@ -713,21 +713,49 @@ async function readReadmeGraph(root, pagesByFile, diagnostics) {
     visit(tree, 'heading', (node) => {
         readmeHeadings.push({ text: toString(node).trim() });
     });
+    const readmeAnchors = buildAnchors(readmeHeadings);
+    visit(tree, 'html', (node) => {
+        const anchor = source.slice(node.position.start.offset)
+            .match(/^<a name="([a-z0-9]+(?:-[a-z0-9]+)*)"><\/a>/u);
+        if (anchor) {
+            readmeAnchors.add(anchor[1]);
+        }
+    });
     pagesByFile.set('README.md', {
         file: 'README.md',
-        anchors: buildAnchors(readmeHeadings),
+        anchors: readmeAnchors,
         edges: new Set(),
     });
     const githubRepository = parseGithubRepository(packageJson);
     const directTargets = new Set();
-    extractLinks(tree).forEach(({ url }) => {
+    extractLinks(tree).forEach(({ node, url }) => {
         if (typeof url !== 'string') {
             return;
         }
-        const target = githubMainTarget(url, githubRepository);
-        if (target && pagesByFile.has(target)) {
-            directTargets.add(target);
+        const relative = !hasExternalUrlSyntax(url);
+        let target = githubMainTarget(url, githubRepository);
+        if (relative) {
+            const decodedPath = safelyDecode(url.split(/[?#]/u)[0]);
+            target = decodedPath.error ? null : toPosix(path.relative(
+                root,
+                path.resolve(root, decodedPath.value.replace(/^\//u, '')),
+            ));
         }
+        if (!target || ![...CANONICAL_DIRECTORIES.keys()]
+            .some((directory) => target.toLowerCase().startsWith(`${directory}/`))) {
+            return;
+        }
+        if (relative) {
+            addDiagnostic(diagnostics, 'README.md', node, 'readme-links', `canonical link "${url}" must use its same-repository GitHub main URL`);
+            return;
+        }
+        const targetPage = pagesByFile.get(target);
+        if (!targetPage) {
+            addDiagnostic(diagnostics, 'README.md', node, 'readme-links', `canonical link target "${target}" was not found with exact case`);
+            return;
+        }
+        directTargets.add(target);
+        validateFragment({ file: 'README.md' }, targetPage, new URL(url).hash.slice(1), node, diagnostics);
     });
     const primaryFiles = [...pagesByFile.values()]
         .filter((page) => page.expectedType === 'guide' || page.expectedType === 'pattern')

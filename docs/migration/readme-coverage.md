@@ -208,3 +208,20 @@ Completed on 2026-09-05 after the Command, Chain of Responsibility, and Invoker 
 - Semantic and source review checked package-root exports and the named Chain, Command, core execution, and Invoker tests. Continuation and result forms, conditional routing, Command guards and property merging, Invoker construction and concurrency, ordered results, retries, per-attempt timeouts, argument forwarding, task routing, and cancellation wording describe supported runtime behavior without deep imports or internal APIs.
 - Cold-context review used beginner progression, returning-reader preservation, API accuracy, and authoring-contract lenses. Each page provides a smallest success, decision boundary, primary benefit, ordered feature ladder, genuinely advanced details, actionable mistakes, and a qualified next step; no unresolved material preservation, accuracy, or progression finding remains. The authoring contract matches the implemented Pattern-only structural validator boundary and keeps semantic judgments out of automated keyword rules.
 - Under Node 24.13.0, `npm run docs:check` completed without diagnostics and `npm run test:docs` passed all 123 tests. The teaching-sequence work changes no public API, runtime behavior, README, Guide, Reference, website, or Skill package.
+
+## README navigation compatibility
+
+The README navigation update on 2026-12-09 preserves all 39 heading fragments from the immutable baseline: `#design-patterns` and `#description` remain heading anchors, and the other 37 are empty named anchors before the relevant topic entry. Legacy links lead to that entry, which links to the owning canonical page; they do not redirect automatically between files.
+
+| Baseline topic group | Compatibility anchors | Navigation destination |
+|---|---:|---|
+| Chain construction, nesting, conditions, and Command steps | 8 | [Chain of Responsibility](../patterns/chain-of-responsibility.md) |
+| Command construction, properties, guards, and Chain adapters | 6 | [Command](../patterns/command.md) |
+| Invoker construction, execution limits, and parallel execution | 7 | [Invoker](../patterns/invoker.md) |
+| Task statuses, limits, results, keys, factory, and retrieval | 7 | [Invoker tasks](../reference/invoker-tasks.md) |
+| Built-in and custom result strategies | 6 | [Execution strategies](../reference/execution-strategies.md) |
+| Operation errors, timeout, and cancellation | 3 | [Operation errors](../reference/operation-errors.md) |
+
+The README reference entries describe task keys and local UUID-shaped identity, `useTask`, `all`, `allSettled`, `any`, `race`, `Operation Timeout`, and `Operation Canceled` in their usage context. Package name, description, and npm keywords are unchanged. Detailed source guidance remains at the existing inventory destinations; stable row IDs and merge ownership are preserved.
+
+The documentation validator indexes these README-only compatibility anchors and checks canonical README destinations and fragments. Its regression tests link every baseline fragment from a canonical page to the actual package README, reject anchors that occur only in examples or comments, catch missing reference destinations and fragments, and reject relative canonical links that would not work in the package README.

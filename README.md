@@ -89,19 +89,82 @@ Start with one pattern. Compose them only when the workflow contains more than o
 
 ## Documentation
 
-Guides:
+### Guides
 
-- [Getting started](https://github.com/webquarx/design-patterns/blob/main/docs/guides/getting-started.md)
-- [Choosing a pattern](https://github.com/webquarx/design-patterns/blob/main/docs/guides/choosing-a-pattern.md)
-- [Composing patterns](https://github.com/webquarx/design-patterns/blob/main/docs/guides/composing-patterns.md)
+- [Getting started](https://github.com/webquarx/design-patterns/blob/main/docs/guides/getting-started.md): install the package and run your first workflow.
+- [Choosing a pattern](https://github.com/webquarx/design-patterns/blob/main/docs/guides/choosing-a-pattern.md): choose Chain, Command, or Invoker from the execution control your application needs.
+- [Composing patterns](https://github.com/webquarx/design-patterns/blob/main/docs/guides/composing-patterns.md): combine patterns when a workflow needs more than one responsibility.
 
-Patterns:
+### Patterns
 
-- [Chain of Responsibility](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/chain-of-responsibility.md)
-- [Command](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/command.md)
-- [Invoker](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/invoker.md)
+<a name="chain-of-responsibility"></a>
+<a name="constructing-a-chain"></a>
+<a name="using-a-function-instead-of-a-step"></a>
+<a name="constructing-with-usechain-function"></a>
+<a name="merging-chains"></a>
+<a name="merging-with-nesting"></a>
+<a name="chain-with-a-condition"></a>
+<a name="using-the-command-as-a-chain-of-responsibility-step"></a>
 
-The pattern pages link to focused references for Invoker tasks, execution strategies, operation errors, and composition details.
+**[Chain of Responsibility](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/chain-of-responsibility.md)**
+
+Build ordered pipelines with `useChain`, select branches with `canExecute` and `elseChain`, and compose steps with Commands.
+
+<a name="command"></a>
+<a name="constructing-a-command"></a>
+<a name="command-with-a-condition"></a>
+<a name="constructing-with-usecommand-function"></a>
+<a name="merging-object-properties-with-usecommand"></a>
+<a name="using-the-chain-of-responsibility-as-a-command"></a>
+
+**[Command](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/command.md)**
+
+Define reusable operations with `Command` or `useCommand`, store their properties, and use execution guards in Chain or Invoker workflows.
+
+<a name="invoker"></a>
+<a name="constructing-an-invoker"></a>
+<a name="setting-execution-limits"></a>
+<a name="concurrent"></a>
+<a name="retries"></a>
+<a name="timeout"></a>
+<a name="parallel"></a>
+
+**[Invoker](https://github.com/webquarx/design-patterns/blob/main/docs/patterns/invoker.md)**
+
+Run Commands sequentially or in parallel, limit concurrency, configure retries, and apply a timeout to each attempt.
+
+### References
+
+<a name="invoker-tasks"></a>
+<a name="task-statuses"></a>
+<a name="task-limits"></a>
+<a name="task-result"></a>
+<a name="task-key"></a>
+<a name="usetask-function"></a>
+<a name="retrieving-all-tasks"></a>
+
+**[Invoker tasks](https://github.com/webquarx/design-patterns/blob/main/docs/reference/invoker-tasks.md)**
+
+Create task records with `useTask`, inspect statuses and results, and choose task keys or use generated UUID-shaped keys for local task identity.
+
+<a name="execution-strategies"></a>
+<a name="all-strategy"></a>
+<a name="allsettled-strategy"></a>
+<a name="any-strategy"></a>
+<a name="race-strategy"></a>
+<a name="custom-strategy"></a>
+
+**[Execution strategies](https://github.com/webquarx/design-patterns/blob/main/docs/reference/execution-strategies.md)**
+
+Choose how the workload settles: `all` collects values and rejects on failure, `allSettled` retains both values and errors, `any` returns the first success, and `race` follows the first completion.
+
+<a name="errors"></a>
+<a name="operation-timeout"></a>
+<a name="operation-canceled"></a>
+
+**[Operation errors](https://github.com/webquarx/design-patterns/blob/main/docs/reference/operation-errors.md)**
+
+Diagnose `Operation Timeout` and `Operation Canceled` using their error codes and task details.
 
 ## License
 

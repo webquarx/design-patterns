@@ -172,6 +172,10 @@ The README must retain the package identity and purpose, installation, a concise
 
 Detailed construction variants, operational reference material, edge cases, and extended examples belong in canonical pages. Summarize them in the README and link to the owning page instead of maintaining a second copy. During the migration, do not remove or substantially rewrite README guidance until its row in `docs/migration/readme-coverage.md` has a destination, evidence, and verification state. When prose combines several source items, preserve every stable row and record the explicit merge target.
 
+Keep the immutable baseline's README heading fragments reachable. When a heading moves out of the README, place an empty named anchor such as `<a name="allsettled-strategy"></a>` immediately before the navigation entry for its owning topic. Use the existing lowercase kebab-case fragment, keep names unique, and keep the complete empty tag on one line. These compatibility anchors are allowed only in the README; canonical pages still prohibit raw HTML. A legacy link reaches the navigation entry, where the reader follows the link to the detailed page.
+
+Reference entries should explain when to follow the link and use relevant public names naturally, such as inspecting task records with `useTask` or retaining errors with `allSettled`. The documentation check validates README links to canonical files and their fragments, and indexes headings and empty compatibility anchors outside code and comments. The documentation tests exercise all baseline README fragments. Review meaning and search terminology editorially rather than adding keyword-frequency rules.
+
 ## Editorial style
 
 Use the immutable pre-migration README baseline identified in `docs/migration/readme-coverage.md` as the source for the documentation's human cadence: introduce the problem, show a nearby example, then explain the resulting behavior or warning. Treat `docs/patterns/command.md` as the living example of how that cadence supports the Pattern teaching sequence. Improve grammar and technical accuracy without turning the prose into a generic reference catalog.
