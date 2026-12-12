@@ -285,7 +285,7 @@ An arrow function keeps the lexical `this` from its surrounding scope. The Comma
 
 ### Treating every inline object as a TypeScript error
 
-An inline object is valid when its methods use properties TypeScript can infer from that object. Inference becomes awkward when `this` also needs properties supplied by the second argument. In that case, assign the definition to a variable and annotate the method's combined `this` type, as shown in Advanced usage.
+Method-only inline definitions, such as the guard example above, are valid. A fresh inline object containing operation state can fail excess-property checks and contextual `this` typing with the current overloads. For example, `useCommand({ foo: 'test', async execute() { return this.foo; } })` fails with TypeScript 5.1.6 even without a second argument. Assign the definition to a variable, then pass it to `useCommand` so TypeScript can infer the object's own properties. If `this` also needs properties supplied by the second argument, annotate the method's combined `this` type, as shown in Advanced usage.
 
 ### Overwriting class methods through constructor properties
 
