@@ -1,0 +1,7 @@
+{
+  "name": "docs-check-fixture",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/example/docs-check.git"
+  }
+}

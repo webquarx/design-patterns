@@ -38,8 +38,10 @@
     "prepare": "husky install",
     "prepack": "npm run build",
     "build": "rollup --config rollup.config.mjs",
-    "lint": "eslint src",
-    "test": "jest"
+    "lint": "eslint src scripts --ext .ts,.js,.mjs",
+    "test": "jest",
+    "docs:check": "node scripts/check-docs.mjs",
+    "test:docs": "jest scripts/check-docs.test.js scripts/check-docs-patterns.test.js --runInBand --coverage=false"
   },
   "devDependencies": {
     "@types/jest": "^29.5.4",
@@ -54,10 +56,23 @@
     "rollup": "^3.28.1",
     "rollup-plugin-delete": "^2.0.0",
     "rollup-plugin-ts": "^3.4.4",
+    "github-slugger": "^2.0.0",
+    "mdast-util-to-string": "^4.0.0",
+    "remark-frontmatter": "^5.0.0",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
     "ts-jest": "^29.1.1",
     "typescript": "^5.1.6",
+    "unified": "^11.0.5",
+    "unist-util-visit": "^5.1.0",
     "uuid-validate": "^0.0.3",
-    "vue": "^3.4.15"
+    "vue": "^3.4.15",
+    "yaml": "^2.9.0"
+  },
+  "overrides": {
+    "rollup-plugin-ts": {
+      "browserslist-generator": "3.0.0"
+    }
   },
   "repository": {
     "type": "git",
