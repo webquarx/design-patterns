@@ -1,0 +1,78 @@
+name: Request website documentation publication
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'webquarx/design-patterns' &&
+      github.event.pull_request.merged == true &&
+      vars.DOCS_PUBLICATION_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Send merged PR identity to the private website
+        env:
+          DOCS_PUBLICATION_ENABLED: ${{ vars.DOCS_PUBLICATION_ENABLED }}
+          GH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          async function dispatch() {
+            const source = 'webquarx/design-patterns';
+            const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+            const pr = event.pull_request;
+            if (process.env.DOCS_PUBLICATION_ENABLED !== 'true' ||
+                process.env.GITHUB_REPOSITORY !== source ||
+                pr?.merged !== true || pr.base?.ref !== 'main' ||
+                pr.base?.repo?.full_name !== source) {
+              console.log('No eligible publication event.');
+              return;
+            }
+            if (!Number.isSafeInteger(pr.number) || pr.number < 1 || event.number !== pr.number ||
+                pr.html_url !== `https://github.com/${source}/pull/${pr.number}` ||
+                typeof pr.merge_commit_sha !== 'string' ||
+                !/^[a-f0-9]{40}$/.test(pr.merge_commit_sha)) {
+              throw new Error('Invalid merged PR identity.');
+            }
+            if (!process.env.GH_TOKEN) throw new Error('Missing WEBSITE_DISPATCH_TOKEN.');
+            let response;
+            try {
+              response = await fetch(
+                'https://api.github.com/repos/webquarx/website/actions/workflows/publish-library-docs.yml/dispatches',
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${process.env.GH_TOKEN}`,
+                    Accept: 'application/vnd.github+json',
+                    'Content-Type': 'application/json',
+                    'X-GitHub-Api-Version': '2022-11-28',
+                  },
+                  body: JSON.stringify({
+                    ref: 'develop',
+                    inputs: {
+                      source_pr: pr.html_url,
+                      source_sha: pr.merge_commit_sha,
+                      retry_closed: false,
+                    },
+                  }),
+                  signal: AbortSignal.timeout(30000),
+                },
+              );
+            } catch {
+              throw new Error('Website dispatch transport failed.');
+            }
+            if (!response.ok) throw new Error(`Website dispatch failed (HTTP ${response.status}).`);
+            console.log('Publication request sent.');
+          }
+
+          dispatch().catch(error => {
+            console.error(error.message);
+            process.exitCode = 1;
+          });
+          NODE

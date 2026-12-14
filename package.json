@@ -41,7 +41,7 @@
     "lint": "eslint src scripts --ext .ts,.js,.mjs",
     "test": "jest",
     "docs:check": "node scripts/check-docs.mjs",
-    "test:docs": "jest scripts/check-docs.test.js scripts/check-docs-patterns.test.js --runInBand --coverage=false"
+    "test:docs": "jest scripts/check-docs.test.js scripts/check-docs-patterns.test.js scripts/send-library-docs.test.js --runInBand --coverage=false"
   },
   "devDependencies": {
     "@types/jest": "^29.5.4",
